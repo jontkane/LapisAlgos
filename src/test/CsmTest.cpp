@@ -1,5 +1,5 @@
 #include"test_pch.hpp"
-#include"..\AllCsmMakers.hpp"
+#include"../AllCsmMakers.hpp"
 
 TEST(CsmTest, CsmMaxHeightTest) {
     using namespace lapis;
@@ -912,6 +912,43 @@ TEST(CsmTest, CsmMakerBuilderTest) {
                 EXPECT_TRUE(resultV.has_value());
                 EXPECT_DOUBLE_EQ(expectedV.value(), resultV.value());
             }
+        }
+    }
+
+
+}
+
+TEST(CsmTest, CsmSmootherSymmetryTest)
+{
+    using namespace lapis;
+
+    Raster<csm_t> input{
+        Alignment{Extent(0, 5, 0, 5), 5, 5}
+    };
+
+    for (cell_t cell : CellIterator(input)) {
+        auto v = input.atCell(cell);
+        v.has_value() = true;
+        v.value() = 0;
+    }
+
+    input.atRC(2, 2).value() = 90;
+
+    CsmSmoother smoother{
+        std::make_unique<CsmPreMade>(input), 3
+    };
+
+    Raster<csm_t> result = smoother.getRaster();
+
+    for (rowcol_t row = 0; row < 5; ++row) {
+        for (rowcol_t col = 0; col < 5; ++col) {
+            bool nearCenter =
+                row >= 1 && row <= 3 &&
+                col >= 1 && col <= 3;
+
+            EXPECT_DOUBLE_EQ(
+                result.atRC(row, col).value(),
+                nearCenter ? 10.0 : 0.0);
         }
     }
 }

@@ -1,6 +1,6 @@
 #include"test_pch.hpp"
-#include"..\AllNormalizers.hpp"
-#include"..\AllLidarStreamers.hpp"
+#include"../AllNormalizers.hpp"
+#include"../AllLidarStreamers.hpp"
 
 TEST(NormalizeTests, NormalizeDoNothingTest) {
     using namespace lapis;
@@ -41,7 +41,7 @@ TEST(NormalizeTests, NormalizeDoNothingTest) {
             prevNPointsRemaining -= batch.size();
         }
 
-        EXPECT_EQ(actualPoints.size(), points.size());
+        ASSERT_EQ(actualPoints.size(), points.size());
         for (size_t i = 0; i < points.size(); ++i) {
             EXPECT_EQ(actualPoints[i].x, points[i].x);
             EXPECT_EQ(actualPoints[i].y, points[i].y);
@@ -224,6 +224,7 @@ TEST(NormalizeTests, NormalizeByRasterTest) {
     singleDem.defineCRS(utm10);
     crsOverrideFactory = NormalizeByRasterFactory();
     crsOverrideFactory.setCrsOverride(utm11);
+    crsOverrideFactory.addRaster(singleDem);
     EXPECT_THROW(std::unique_ptr<LidarStreamer> normalizerFactoryCrsOverride = crsOverrideFactory.create(getNewMemoryStreamer()), std::runtime_error);
 
 

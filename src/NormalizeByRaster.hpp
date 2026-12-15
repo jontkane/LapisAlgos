@@ -53,17 +53,23 @@ namespace lapis {
         using RasterVariant = std::variant<RasterMetadata, Raster<coord_t>>;
         struct RasterOverride {
             RasterVariant variant;
-            std::optional<CoordRef> overrideCrs;
-            std::optional<LinearUnit> overrideZUnits;
+            bool manuallySetZ = false;
+            bool manuallySetCrs = false;
         };
-        mutable std::vector<RasterOverride> _rasters;
+        std::vector<RasterOverride> _rasters;
         std::optional<CoordRef> _rasterCrsOverride;
         std::optional<LinearUnit> _rasterZUnitsOverride;
 
         class RasterConfig {
         public:
             RasterConfig(NormalizeByRasterFactory& parent, size_t index);
+
+            //sets an override for all rasters addded after this is called. Has no effect on previously-added rasters
+            //this is a declaration that the information in the raster file is invalid, and that the provided CRS should be used instead
             RasterConfig& setCrs(const CoordRef& crs);
+
+            //sets an override for all rasters addded after this is called. Has no effect on previously-added rasters
+            //If this is not specified, the Z units will be inferred
             RasterConfig& setZUnits(const LinearUnit& zUnits);
         private:
             NormalizeByRasterFactory& _parent;

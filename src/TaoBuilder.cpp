@@ -6,6 +6,7 @@ namespace lapis {
     {
         TaoBuilder builder;
         builder._idAlgo = std::make_unique<TaoIdHighPoints>(minHtCsmZUnits, minDistCsmXYUnits);
+        builder._minHtForIdAlgo = minHtCsmZUnits;
         return builder;
     }
     void TaoBuilder::addWatershed(csm_t minHt, csm_t maxHt)
@@ -18,7 +19,7 @@ namespace lapis {
     }
     void TaoBuilder::addWatershed(const std::string& name, csm_t minHt, csm_t maxHt)
     {
-        addSegmenter<TaoSegWatershed>(name, minHt, maxHt);
+        addNamedSegmenter<TaoSegWatershed>(name, minHt, maxHt);
     }
     void TaoBuilder::addWatershedDefaults(const std::string& name)
     {
@@ -34,7 +35,7 @@ namespace lapis {
     }
     void TaoBuilder::addMcGaughey(const std::string& name, int nVertices, csm_t slopeChangeMultiplier, csm_t heightCutoffMultiplier, coord_t maxDistMultiplier, McGaugheySmoothType smoothType)
     {
-        addSegmenter<TaoSegMcGaughey>(name, nVertices, slopeChangeMultiplier, heightCutoffMultiplier, maxDistMultiplier, smoothType);
+        addNamedSegmenter<TaoSegMcGaughey>(name, nVertices, slopeChangeMultiplier, heightCutoffMultiplier, maxDistMultiplier, smoothType);
     }
     void TaoBuilder::addMcGaugheyFusionDefaults(const std::string& name)
     {
@@ -135,7 +136,7 @@ namespace lapis {
         if (!_idAlgo) {
             throw std::runtime_error("TaoBuilder must have an ID algorithm before processing");
         }
-        if (!bufferedCsm.crs().isConsistent(unbufferedExtent.crs())) {
+        if (!bufferedCsm.crs().isConsistentHoriz(unbufferedExtent.crs())) {
             throw std::runtime_error("TaoBuilder: CRS of bufferedCsm and unbufferedExtent must be consistent");
         }
         if (bufferedCsm.xmin() > unbufferedExtent.xmin() || bufferedCsm.xmax() < unbufferedExtent.xmax() ||

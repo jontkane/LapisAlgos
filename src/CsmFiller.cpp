@@ -2,7 +2,18 @@
 
 namespace lapis {
     CsmFiller::CsmFiller(std::unique_ptr<CsmMaker> csmMaker, int neighborsNeeded, coord_t lookDistCsmXYUnits)
-        : _csmMaker(std::move(csmMaker)), _neighborsNeeded(neighborsNeeded), _lookDistCsmXYUnits(lookDistCsmXYUnits) {}
+        : _csmMaker(std::move(csmMaker)), _neighborsNeeded(neighborsNeeded), _lookDistCsmXYUnits(lookDistCsmXYUnits) {
+		if (neighborsNeeded < 0 || neighborsNeeded > 8) {
+			throw std::invalid_argument(
+				"neighborsNeeded must be between 0 and 8");
+		}
+
+		if (!std::isfinite(lookDistCsmXYUnits) ||
+			lookDistCsmXYUnits < 0) {
+			throw std::invalid_argument(
+				"Search distance must be finite and nonnegative");
+		}
+	}
     Raster<csm_t> CsmFiller::getRaster() const
     {
         Raster<csm_t> original = _csmMaker->getRaster();
@@ -44,12 +55,8 @@ namespace lapis {
 			//then assign the value to be an inverse-distance-weighted mean of the closest value found in each direction
 
 
-			struct ValueDist {
-				csm_t value;
-				csm_t dist;
-			};
-			std::vector<ValueDist> foundValues;
-			foundValues.reserve(8);
+			csm_t numerator = 0;
+			csm_t denominator = 0;
 
 			int missesSoFar = 0;
 
@@ -76,7 +83,10 @@ namespace lapis {
 						continue;
 					}
 					missed = false;
-					foundValues.emplace_back(v.value(), distMultipliers[i] * d);
+
+					csm_t inverseDist = 1.0 / (distMultipliers[i] * d);
+					numerator += inverseDist * v.value();
+					denominator += inverseDist;
 					break;
 				}
 				if (missed) {
@@ -86,14 +96,10 @@ namespace lapis {
 					}
 				}
 			}
-
-			csm_t numerator = 0;
-			csm_t denominator = 0;
-			for (const ValueDist v : foundValues) {
-				csm_t inverseDist = 1 / v.dist;
-				numerator += inverseDist * v.value;
-				denominator += inverseDist;
+			if (missesSoFar > maxMisses) {
+				continue;
 			}
+
 			auto v = out.atCellUnsafe(cell);
 			if (denominator != 0) {
 				v.has_value() = true;

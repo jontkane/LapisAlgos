@@ -8,14 +8,14 @@ namespace lapis {
 		if (nVertices < 3) {
 			throw std::invalid_argument("nVertices must be at least 3.");
         }
-		if (slopeChangeMultiplier < 0) {
+		if (slopeChangeMultiplier < 0 || !std::isfinite(slopeChangeMultiplier)) {
 			throw std::invalid_argument("slopeChangeMultiplier must be non-negative.");
         }
-        if (heightCutoffMultiplier < 0) {
+        if (heightCutoffMultiplier < 0 || !std::isfinite(heightCutoffMultiplier)) {
 			throw std::invalid_argument("heightCutoffMultiplier must be non-negative.");
 		}
-		if (maxDistMultiplier < 0) {
-			throw std::invalid_argument("maxDistMultiplier must be non-negative.");
+		if (maxDistMultiplier <= 0 || !std::isfinite(maxDistMultiplier)) {
+			throw std::invalid_argument("maxDistMultiplier must be positive.");
 		}
 	}
     TaoSegMcGaughey TaoSegMcGaughey::fusionDefaults()
@@ -30,7 +30,7 @@ namespace lapis {
         for (IDedTao tao : taos) {
             coord_t x = bufferedCsm.xFromCellUnsafe(tao.location);
             coord_t y = bufferedCsm.yFromCellUnsafe(tao.location);
-            if (!unbufferedExtent.contains(x, y)) {
+            if (!unbufferedExtent.containsHalfOpen(x, y)) {
                 continue;
             }
             try {
@@ -71,8 +71,11 @@ namespace lapis {
 		constexpr int maxPoints = 1023;
 
 		const csm_t heightCutoff = height * _heightCutoffMultiplier;
-		const coord_t maxDist = height * _maxDistMultiplier;
-		const int nPoints = std::max(1, std::min(maxPoints, (int)(maxDist * sqrtTwo / bufferedCsm.xres())));
+		LinearUnitConverter zToXY{bufferedCsm.crs().getZUnits(),bufferedCsm.crs().getXYLinearUnits()};
+		const coord_t maxDist =	zToXY.convertOne(height) * _maxDistMultiplier;
+		const coord_t resolution = std::min(bufferedCsm.xres(), bufferedCsm.yres());
+		const coord_t requestedPoints = maxDist * sqrtTwo / resolution;
+		const int nPoints = static_cast<int>(std::clamp(requestedPoints,coord_t{ 1 },static_cast<coord_t>(maxPoints)));
 		const coord_t pointSpacing = maxDist / nPoints;
 
 		std::vector<coord_t> vertexDistances;
@@ -112,21 +115,25 @@ namespace lapis {
 				//we've hit the maximum allowed distance
 				if (currentSpacing >= nPoints) {
 					boundaryFound = true;
+					break;
 				}
 
 				//we've hit the edge of the acquistion
 				if (!nextHeight.has_value()) {
 					boundaryFound = true;
+					break;
 				}
 
 				//we've hit a local minimum
 				if (currentHeight.value() < prevHeight.value() && currentHeight.value() <= nextHeight.value()) {
 					boundaryFound = true;
+					break;
 				}
 
 				//we've gone too far below the high point
 				if (currentHeight.value() < heightCutoff && prevHeight.value() < heightCutoff && nextHeight.value() < heightCutoff) {
 					boundaryFound = true;
+					break;
 				}
 
 				//we've hit a steep drop-off
@@ -232,7 +239,7 @@ namespace lapis {
 
 		//a helper function to deal with the fact that we'll routinely go one past the edge of the vector's size
 		auto getVertexDistance = [&](size_t vertex) {
-			return vertexDistances[vertex % vertexDistances.size()];
+			return vertexDistances[(vertex + vertexDistances.size()) % vertexDistances.size()];
 			};
 
 		std::vector<coord_t> smoothedVertexDistances = vertexDistances;

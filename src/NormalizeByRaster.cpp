@@ -8,8 +8,8 @@ namespace lapis {
     const std::span<const LasPoint> NormalizeByRaster::getPoints(size_t n)
     {
         _buffer.clear();
-        _buffer.reserve(n);
         const std::span<const LasPoint> points = _source->getPoints(n);
+        _buffer.reserve(points.size());
         for (const LasPoint& p : points) {
             if (!_raster.contains(p.x, p.y)) {
                 continue;
@@ -68,40 +68,48 @@ namespace lapis {
     NormalizeByRasterFactory::RasterConfig NormalizeByRasterFactory::addRaster(const std::filesystem::path& filename, const Alignment& a)
     {
         RasterOverride ro;
+        ro.variant = RasterMetadata{ filename, a };
+        RasterMetadata& md = std::get<RasterMetadata>(ro.variant);
         if (_rasterCrsOverride.has_value()) {
-            ro.overrideCrs = _rasterCrsOverride.value();
+            ro.manuallySetCrs = true;
+            md.alignment.defineCRS(_rasterCrsOverride.value());
         }
         if (_rasterZUnitsOverride.has_value()) {
-            ro.overrideZUnits = _rasterZUnitsOverride.value();
+            ro.manuallySetZ = true;
+            md.alignment.setZUnits(_rasterZUnitsOverride.value());  
         }
-        ro.variant = RasterMetadata{ filename, a };
-        _rasters.push_back(ro);
+        _rasters.push_back(std::move(ro));
         return RasterConfig(*this, _rasters.size() - 1);
     }
     NormalizeByRasterFactory::RasterConfig NormalizeByRasterFactory::addRaster(const Raster<coord_t>& r)
     {
         RasterOverride ro;
+        ro.variant = r;
+        Raster<coord_t>& rr = std::get<Raster<coord_t>>(ro.variant);
         if (_rasterCrsOverride.has_value()) {
-            ro.overrideCrs = _rasterCrsOverride.value();
+            ro.manuallySetCrs = true;
+            rr.defineCRS(_rasterCrsOverride.value());
         }
         if (_rasterZUnitsOverride.has_value()) {
-            ro.overrideZUnits = _rasterZUnitsOverride.value();
+            ro.manuallySetZ = true;
+            rr.setZUnits(_rasterZUnitsOverride.value());
         }
-        ro.variant = r;
-        _rasters.push_back(ro);
+        _rasters.push_back(std::move(ro));
         return RasterConfig(*this, _rasters.size() - 1);
     }
     NormalizeByRasterFactory::RasterConfig NormalizeByRasterFactory::addRaster(Raster<coord_t>&& r)
     {
         RasterOverride ro;
         if (_rasterCrsOverride.has_value()) {
-            ro.overrideCrs = _rasterCrsOverride.value();
+            ro.manuallySetCrs = true;
+            r.defineCRS(_rasterCrsOverride.value());
         }
         if (_rasterZUnitsOverride.has_value()) {
-            ro.overrideZUnits = _rasterZUnitsOverride.value();
+            ro.manuallySetZ = true;
+            r.setZUnits(_rasterZUnitsOverride.value());
         }
         ro.variant = std::move(r);
-        _rasters.push_back(ro);
+        _rasters.push_back(std::move(ro));
         return RasterConfig(*this, _rasters.size() - 1);
     }
     void NormalizeByRasterFactory::setCrsOverride(const CoordRef& crs)
@@ -123,54 +131,59 @@ namespace lapis {
     std::unique_ptr<LidarStreamer> NormalizeByRasterFactory::create(std::unique_ptr<LidarStreamer> streamer) const
     {
 
+        if (streamer->nPoints() == 0) {
+            return streamer;
+        }
+
         Extent e = streamer->getExtent();
         const CoordRef& crs = streamer->getCoordRef();
 
-        coord_t fiveMeters = linearUnitPresets::meter.convertOneFromThis(5, crs.getXYLinearUnits());
+        coord_t padding = linearUnitPresets::meter.convertOneFromThis(5, crs.getXYLinearUnits()); //5 meters
 
-        Extent buffer = bufferExtent(e, fiveMeters);
+        Extent buffer = bufferExtent(e, padding);
 
         std::vector<Raster<coord_t>> overlappingDems;
 
-        for (const RasterOverride& ro : _rasters) {
-            Extent projE;
-            Raster<coord_t> dem;
 
+        for (const RasterOverride& ro : _rasters) {
             const RasterVariant& rv = ro.variant;
 
             if (std::holds_alternative<RasterMetadata>(rv)) {
-                const RasterMetadata& md = std::get<RasterMetadata>(rv);
-                projE = QuadExtent(md.alignment, crs).outerExtent();
+                const RasterMetadata& md =
+                    std::get<RasterMetadata>(rv);
+
+                const Alignment& a = md.alignment;
+
+                Extent projE = projectExtentOuter(a, crs);
+
                 if (!projE.overlaps(buffer)) {
                     continue;
                 }
+
                 try {
-                    dem = Raster<coord_t>(md.filename.string(), buffer, SnapType::out);
-                    if (ro.overrideCrs.has_value()) {
-                        dem.defineCRS(ro.overrideCrs.value());
-                    }
-                    if (ro.overrideZUnits.has_value()) {
-                        dem.setZUnits(ro.overrideZUnits.value());
-                    }
+                    Extent projBuffer = projectExtentOuter(buffer, a.crs());
+                    overlappingDems.emplace_back(
+                        md.filename.string(),
+                        a.crs(),
+                        projBuffer,
+                        SnapType::out);
                 }
                 catch (...) {
                     continue;
                 }
             }
             else {
-                dem = std::get<Raster<coord_t>>(rv);
-                if (ro.overrideCrs.has_value()) {
-                    dem.defineCRS(ro.overrideCrs.value());
-                }
-                if (ro.overrideZUnits.has_value()) {
-                    dem.setZUnits(ro.overrideZUnits.value());
-                }
-                projE = QuadExtent(dem, crs).outerExtent();
+                const Raster<coord_t>& dem =
+                    std::get<Raster<coord_t>>(rv);
+
+                Extent projE = projectExtentOuter(dem, crs);
+
                 if (!projE.overlaps(buffer)) {
                     continue;
                 }
+
+                overlappingDems.push_back(dem);
             }
-            overlappingDems.push_back(std::move(dem));
         }
 
         if (!overlappingDems.size()) {
@@ -181,22 +194,31 @@ namespace lapis {
             Alignment transformed = transformAlignment(a, crs);
             return std::min(transformed.xres(), transformed.yres());
             };
-        std::sort(overlappingDems.begin(), overlappingDems.end(), [&](const Raster<coord_t>& a, const Raster<coord_t>& b) {
+        std::stable_sort(overlappingDems.begin(), overlappingDems.end(), [&](const Raster<coord_t>& a, const Raster<coord_t>& b) {
             return resInCrsUnits(a, crs) < resInCrsUnits(b, crs);
             });
         Alignment finalAlign = transformAlignment(overlappingDems.front(), crs);
         finalAlign = extendAlignment(finalAlign, buffer, SnapType::out);
         finalAlign = cropAlignment(finalAlign, buffer, SnapType::out);
+
         Raster<coord_t> finalDem{ finalAlign };
+        finalDem.setZUnits(crs.getZUnits());
 
         for (Raster<coord_t>& dem : overlappingDems) {
-            if (!dem.consistentAlignment(finalDem)) {
-                dem = resampleRaster(dem, finalDem, ExtractMethod::bilinear);
+            if (dem.ncell() == 0) {
+                continue;
             }
+
             if (!dem.crs().isConsistentZUnits(crs)) {
                 LinearUnitConverter converter{ dem.crs().getZUnits(), crs.getZUnits() };
                 converter.convertManyInPlace(&dem[0].value(), dem.ncell(), sizeof(coord_t));
+                dem.setZUnits(crs.getZUnits());
             }
+
+            if (!dem.consistentAlignment(finalDem)) {
+                dem = resampleRaster(dem, finalDem, ExtractMethod::bilinear);
+            }
+
             finalDem.overlay(dem, [](coord_t a, coord_t b) { return a; });
         }
 
@@ -208,12 +230,50 @@ namespace lapis {
     {}
     NormalizeByRasterFactory::RasterConfig& NormalizeByRasterFactory::RasterConfig::setCrs(const CoordRef& crs)
     {
-        _parent._rasters[_index].overrideCrs = crs;
+        RasterOverride& ro = _parent._rasters[_index];
+        RasterVariant& rv = ro.variant;
+
+        std::optional<LinearUnit> oldZUnits;
+
+        if (std::holds_alternative<RasterMetadata>(rv)) {
+            RasterMetadata& md = std::get<RasterMetadata>(rv);
+            if (ro.manuallySetZ) {
+                oldZUnits = md.alignment.crs().getZUnits();
+            }
+            md.alignment.defineCRS(crs);
+            if (oldZUnits.has_value()) {
+                md.alignment.setZUnits(oldZUnits.value());
+            }
+        }
+        else {
+            Raster<coord_t>& r = std::get<Raster<coord_t>>(rv);
+            if (ro.manuallySetZ) {
+                oldZUnits = r.crs().getZUnits();
+            }
+            r.defineCRS(crs);
+            if (oldZUnits.has_value()) {
+                r.setZUnits(oldZUnits.value());
+            }
+        }
+
+        ro.manuallySetCrs = true;
         return *this;
     }
     NormalizeByRasterFactory::RasterConfig& NormalizeByRasterFactory::RasterConfig::setZUnits(const LinearUnit& zUnits)
     {
-        _parent._rasters[_index].overrideZUnits = zUnits;
+        RasterOverride& ro = _parent._rasters[_index];
+        RasterVariant& rv = ro.variant;
+
+        if (std::holds_alternative<RasterMetadata>(rv)) {
+            RasterMetadata& md = std::get<RasterMetadata>(rv);
+            md.alignment.setZUnits(zUnits);
+        }
+        else {
+            Raster<coord_t>& r = std::get<Raster<coord_t>>(rv);
+            r.setZUnits(zUnits);
+        }
+
+        ro.manuallySetZ = true;
         return *this;
     }
 }

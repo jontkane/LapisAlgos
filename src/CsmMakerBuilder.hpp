@@ -86,13 +86,17 @@ namespace lapis {
             CsmMaker::CsmMergeFunc _mergeFunc = CsmMaker::mergeByMean;
         };
     };
-    template<class Algo, class ...Args>
-    inline CsmMakerBuilder CsmMakerBuilder::fromAlgo(Args&&... args)
+
+    template<class Algo, class... Args>
+    inline CsmMakerBuilder CsmMakerBuilder::fromAlgo(
+        Args&&... args)
     {
         CsmMakerBuilder out;
-        out._buildFunc = [...capturedArgs = std::forward<Args>(args)](const Alignment& a) mutable {
-            return std::make_unique<Algo>(a, std::forward<decltype(capturedArgs)>(capturedArgs)...);
+
+        out._buildFunc = [...capturedArgs = std::forward<Args>(args)](const Alignment& a) {
+            return std::make_unique<Algo>(a, capturedArgs...);
             };
+
         return out;
     }
 
@@ -101,10 +105,10 @@ namespace lapis {
     {
         auto oldBuildFunc = std::move(_buildFunc);
         _buildFunc = [oldBuildFunc = std::move(oldBuildFunc),
-            ...capturedArgs = std::forward<Args>(args)](const Alignment& a) mutable {
+            ...capturedArgs = std::forward<Args>(args)](const Alignment& a) {
             return std::make_unique<Decorator>(
                 oldBuildFunc(a),
-                std::forward<decltype(capturedArgs)>(capturedArgs)...
+                capturedArgs...
             );
             };
         return *this;
@@ -114,10 +118,10 @@ namespace lapis {
     inline CsmMakerBuilder::CsmMosaicBuilder& CsmMakerBuilder::CsmMosaicBuilder::apply(Args&&... args)
     {
         if (!_applyDecorators) {
-            _applyDecorators = [...capturedArgs = std::forward<Args>(args)](std::unique_ptr<CsmMaker> prevMaker) mutable {
+            _applyDecorators = [...capturedArgs = std::forward<Args>(args)](std::unique_ptr<CsmMaker> prevMaker) {
                 return std::make_unique<Decorator>(
                     std::move(prevMaker),
-                    std::forward<decltype(capturedArgs)>(capturedArgs)...
+                    capturedArgs...
                 );
             };
 
@@ -125,10 +129,10 @@ namespace lapis {
         else {
             auto oldApplyFunc = std::move(_applyDecorators);
             _applyDecorators = [oldApplyFunc = std::move(oldApplyFunc),
-                ...capturedArgs = std::forward<Args>(args)](std::unique_ptr<CsmMaker> prevMaker) mutable {
+                ...capturedArgs = std::forward<Args>(args)](std::unique_ptr<CsmMaker> prevMaker) {
                 return std::make_unique<Decorator>(
                     oldApplyFunc(std::move(prevMaker)),
-                    std::forward<decltype(capturedArgs)>(capturedArgs)...
+                    capturedArgs...
                 );
                 };
         }

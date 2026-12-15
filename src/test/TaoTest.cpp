@@ -1,5 +1,5 @@
 #include"test_pch.hpp"
-#include"..\AllTaoAlgos.hpp"
+#include"../AllTaoAlgos.hpp"
 
 TEST(TaoTest, TaoIdHighPointTest) {
     using namespace lapis;
@@ -463,4 +463,38 @@ TEST(TaoTest, TaoBuilderTest) {
     auto watershedResult = watershed.process(r, e, highPointsOutput);
     compareSegmenter("MyWatershed", watershedResult);
     
+}
+
+TEST(TaoTest, WatershedUnreachableCells)
+{
+    using namespace lapis;
+
+    Raster<csm_t> r{
+        Alignment{Extent{0,5,0,5},5,5}
+    };
+
+    auto first = r.atRC(1, 1);
+    first.has_value() = true;
+    first.value() = 10;
+
+    auto second = r.atRC(3, 3);
+    second.has_value() = true;
+    second.value() = 10;
+
+    std::vector<IDedTao> taos{
+        {1, r.cellFromRowColUnsafe(1, 1)}
+    };
+
+    TaoSegWatershed watershed{ 2, 500 };
+
+    auto result = watershed.process(r, r, taos);
+
+    ASSERT_TRUE(result.segmentRaster.has_value());
+
+    const auto& labels = *result.segmentRaster;
+
+    ASSERT_TRUE(labels.atRC(1, 1).has_value());
+    EXPECT_EQ(labels.atRC(1, 1).value(), 1);
+
+    EXPECT_FALSE(labels.atRC(3, 3).has_value());
 }

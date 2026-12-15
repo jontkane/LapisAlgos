@@ -3,7 +3,11 @@
 
 namespace lapis {
     LidarStreamerMinMaxFilter::LidarStreamerMinMaxFilter(std::unique_ptr<LidarStreamer> streamer, coord_t minZ, coord_t maxZ)
-        : _streamer(std::move(streamer)), _minZ(minZ), _maxZ(maxZ) {}
+        : _streamer(std::move(streamer)), _minZ(minZ), _maxZ(maxZ) {
+        if (!(_minZ <= _maxZ)) {
+            throw std::invalid_argument("Invalid LiDAR minimum and maximum Z bounds");
+        }
+    }
     const std::span<const LasPoint> LidarStreamerMinMaxFilter::getPoints(size_t n)
     {
         if (!_streamer->hasMorePoints()) {
@@ -25,8 +29,8 @@ namespace lapis {
         }
         else {
             _buffer.clear();
-            _buffer.reserve(n);
             auto points = _streamer->getPoints(n);
+            _buffer.reserve(points.size());
             for (const auto& point : points) {
                 if (point.z >= _minZ && point.z <= _maxZ) {
                     _buffer.push_back(point);

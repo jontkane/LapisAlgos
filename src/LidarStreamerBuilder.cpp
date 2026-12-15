@@ -8,11 +8,11 @@ namespace lapis {
     LidarStreamerBuilder::LasSpecifier::LasSpecifier(const LidarStreamerBuilder& parent)
         : _parent(&parent)
     {}
-    LidarStreamerBuilder::LasSpecifier::LasConfig LidarStreamerBuilder::LasSpecifier::addLas(const std::string& filename)
+    LidarStreamerBuilder::LasSpecifier::LasConfig LidarStreamerBuilder::LasSpecifier::addLas(const std::string& filename)&
     {
         return addLas(std::filesystem::path(filename));
     }
-    LidarStreamerBuilder::LasSpecifier::LasConfig LidarStreamerBuilder::LasSpecifier::addLas(const std::filesystem::path& filepath)
+    LidarStreamerBuilder::LasSpecifier::LasConfig LidarStreamerBuilder::LasSpecifier::addLas(const std::filesystem::path& filepath)&
     {
         LasOverride lo;
         lo.filename = filepath;
@@ -25,7 +25,7 @@ namespace lapis {
         _lasFiles.push_back(lo);
         return LasConfig(*this, _lasFiles.size() - 1);
     }
-    LidarStreamerBuilder::LasSpecifier LidarStreamerBuilder::createLasSpecifier()
+    LidarStreamerBuilder::LasSpecifier LidarStreamerBuilder::createLasSpecifier()&
     {
         return LasSpecifier(*this);
     }
@@ -141,6 +141,9 @@ namespace lapis {
     }
     LidarStreamerBuilder& LidarStreamerBuilder::addFilter(std::shared_ptr<LasFilter> filter)
     {
+        if (!filter) {
+            throw std::invalid_argument("Null filter in LidarStreamerBuilder::addFilter");
+        }
         _filters.push_back(filter);
         return *this;
     }
@@ -155,13 +158,26 @@ namespace lapis {
     LidarStreamerBuilder& LidarStreamerBuilder::normalizeByDem()
     {
         auto oldChain = std::move(_decoratorChain);
-        _decoratorChain = [this, oldChain = std::move(oldChain)](std::unique_ptr<LidarStreamer> base) mutable {
-            auto decorated = oldChain ? oldChain(std::move(base)) : std::move(base);
-            if (!_normalizeFactory) {
-                throw std::runtime_error("No DEMs have been added to the builder, so normalizeByDem cannot be applied");
-            }
-            return _normalizeFactory->create(std::move(decorated));
+
+        _decoratorChain =
+            [oldChain = std::move(oldChain)]
+            (std::unique_ptr<LidarStreamer> base,
+                const LidarStreamerBuilder& builder)
+            {
+                auto decorated = oldChain
+                    ? oldChain(std::move(base), builder)
+                    : std::move(base);
+
+                if (!builder._normalizeFactory) {
+                    throw std::runtime_error(
+                        "No DEMs have been added to the builder, "
+                        "so normalizeByDem cannot be applied");
+                }
+
+                return builder._normalizeFactory->create(
+                    std::move(decorated));
             };
+
         return *this;
     }
     std::unique_ptr<LidarStreamer> LidarStreamerBuilder::LasSpecifier::buildInMemory() const
@@ -171,13 +187,13 @@ namespace lapis {
         const std::span<const LasPoint> pointSpan = streamer->getPoints(streamer->nPoints());
         points.insert(points.end(), pointSpan.begin(), pointSpan.end());
         std::unique_ptr<LidarStreamer> inMemoryStreamer{ new LidarStreamerMemory(std::move(points), streamer->getCoordRef(), streamer->getExtent()) };
-        inMemoryStreamer = _parent->_decoratorChain ? _parent->_decoratorChain(std::move(inMemoryStreamer)) : std::move(inMemoryStreamer);
+        inMemoryStreamer = _parent->_decoratorChain ? _parent->_decoratorChain(std::move(inMemoryStreamer), *_parent) : std::move(inMemoryStreamer);
         return inMemoryStreamer;
     }
     std::unique_ptr<LidarStreamer> LidarStreamerBuilder::LasSpecifier::buildHardDrive() const
     {
         auto streamer = _buildBaseStreamer();
-        streamer = _parent->_decoratorChain ? _parent->_decoratorChain(std::move(streamer)) : std::move(streamer);
+        streamer = _parent->_decoratorChain ? _parent->_decoratorChain(std::move(streamer), *_parent) : std::move(streamer);
         return streamer;
     }
     void LidarStreamerBuilder::reset()
@@ -194,7 +210,7 @@ namespace lapis {
             if (crs.isConsistentHoriz(orig.crs())) {
                 return std::make_shared<LasFilterExtent>(orig);
             }
-            Extent projE = QuadExtent(orig, crs).outerExtent();
+            Extent projE = projectExtentOuter(orig, crs);
             return std::make_shared<LasFilterExtent>(projE);
         }
         else if (std::holds_alternative<Polygon>(*_aoi)) {
@@ -230,7 +246,7 @@ namespace lapis {
                     lasExtent.defineCRS(*las.overrideCrs);
 
                 }
-                projE = QuadExtent(_parent->_extent.value(), lasExtent.crs()).outerExtent();
+                projE = projectExtentOuter(_parent->_extent.value(), lasExtent.crs());
                 if (!projE.overlaps(lasExtent)) {
                     continue;
                 }

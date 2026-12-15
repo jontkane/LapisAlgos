@@ -4,7 +4,7 @@ namespace lapis {
     LidarStreamerReproject::LidarStreamerReproject(std::unique_ptr<LidarStreamer>&& source, const CoordRef& targetCRS)
         : _source(std::move(source)) {
         _tr = &CoordTransformFactory::getTransform(_source->getCoordRef(), targetCRS);
-        _e = QuadExtent(_source->getExtent(), targetCRS).outerExtent();
+        _e = projectExtentOuter(_source->getExtent(), targetCRS);
     }
     const std::span<const LasPoint> LidarStreamerReproject::getPoints(size_t n)
     {
@@ -54,6 +54,10 @@ namespace lapis {
     }
     bool LidarStreamerReproject::_canModifyInPlace() const
     {
-        return _tr->src().isConsistent(_tr->dst()) || LidarStreamer::_canModifyInPlace(*_source);
+        if (_tr->src().isConsistent(_tr->dst())) {
+            return LidarStreamer::_canModifyInPlace(*_source);
+        }
+
+        return true;
     }
 }

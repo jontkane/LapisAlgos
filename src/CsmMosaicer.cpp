@@ -35,7 +35,6 @@ namespace lapis {
         for (const auto& rasterVariant : _rasters) {
             Alignment otherAlign;
             Raster<csm_t> otherRaster;
-            Extent projE;
             if (std::holds_alternative<RasterMetadata>(rasterVariant)) {
                 const auto& metadata = std::get<RasterMetadata>(rasterVariant);
                 otherAlign = metadata.alignment;
@@ -45,12 +44,9 @@ namespace lapis {
                 otherAlign = r;
             }
 
-            projE = a;
-            if (!a.crs().isConsistentHoriz((otherAlign.crs()))) {
-                projE = QuadExtent(a, otherAlign.crs()).outerExtent();
-                otherAlign = transformAlignment(otherAlign, a.crs());
-            }
-            if (!a.overlaps(otherAlign)) {
+            Extent projE = projectExtentOuter(a, otherAlign.crs());
+
+            if (!projE.overlaps(otherAlign)) {
                 continue;
             }
 
@@ -109,7 +105,7 @@ namespace lapis {
 
             if (std::holds_alternative<RasterMetadata>(rasterVariant)) {
                 const auto& metadata = std::get<RasterMetadata>(rasterVariant);
-                otherRaster = Raster<csm_t>{ metadata.filename.string(), a, SnapType::out };
+                otherRaster = Raster<csm_t>{ metadata.filename.string(), a.crs(), a, SnapType::out };
             } else {
                 const auto& r = std::get<Raster<csm_t>>(rasterVariant);
                 otherRaster = cropRaster(r, noCrsAlign, SnapType::out);

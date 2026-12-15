@@ -1,6 +1,5 @@
 include_guard(GLOBAL)
 
-set(LAPISGISCMAKE_PATH "${LAPIS_DIR}/src/gis/LapisGis.cmake" CACHE PATH "Path to LapisGis.cmake")
 include(${LAPISGISCMAKE_PATH})
 
 set(LAPISALGOS_DIR ${CMAKE_CURRENT_LIST_DIR})
@@ -10,6 +9,7 @@ file(GLOB LAPISALGOS_SOURCES
 	${LAPISALGOS_DIR}/src/*.cpp)
 
 add_library(LapisAlgos STATIC ${LAPISALGOS_SOURCES})
+target_compile_features(LapisAlgos PUBLIC cxx_std_20)
 
 set(LAPISALGOS_EXTERNAL_INCLUDES
 	${LAPISGIS_INCLUDES}

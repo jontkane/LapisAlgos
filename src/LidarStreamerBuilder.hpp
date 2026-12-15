@@ -22,7 +22,9 @@
 * // request a LasSpecifier. This is a thread-safe way to specify the las files used as input. You may request multiple of these from the same builder.
 * // note that they contain a reference to the builder that created them; modifying that builder will modify the specifier in a thread-unsafe way
 * // it is recommended to do all your configuration at once
-* auto lasSpec = builder.createLasSpecifier().addLas("file1.laz").addLas("file2.laz");
+* auto lasSpec = builder.createLasSpecifier();
+* lasSpec.addLas("file1.laz");
+* lasSpec.addLas("file2.laz");
 * 
 * //get your final streamer
 * 
@@ -36,7 +38,7 @@ namespace lapis {
     public:
         LidarStreamerBuilder() = default;
 
-        LasSpecifier createLasSpecifier();
+        LasSpecifier createLasSpecifier()&;
 
         LidarStreamerBuilder& setLasCrsOverride(const CoordRef& crs);
         LidarStreamerBuilder& clearLasCrsOverride();
@@ -61,6 +63,8 @@ namespace lapis {
         LidarStreamerBuilder& setAOI(const MultiPolygon& multipoly);
 
         LidarStreamerBuilder& addFilter(std::shared_ptr<LasFilter> filter);
+
+        //filters noise, water, and withheld points
         LidarStreamerBuilder& addDefaultFilters();
 
         //add a decorator, such as reprojection or normalization. Decorators are applied in the order they are added.
@@ -82,7 +86,13 @@ namespace lapis {
 
         std::vector<std::shared_ptr<LasFilter>> _filters;
 
-        std::function<std::unique_ptr<LidarStreamer>(std::unique_ptr<LidarStreamer>)> _decoratorChain;
+        using DecoratorChain = std::function<
+            std::unique_ptr<LidarStreamer>(
+                std::unique_ptr<LidarStreamer>,
+                const LidarStreamerBuilder&
+            )
+        >;
+        DecoratorChain _decoratorChain;
 
         std::optional<CoordRef> _lasCrsOverride;
         std::optional<LinearUnit> _lasZUnitsOverride;
@@ -92,8 +102,8 @@ namespace lapis {
         public:
             LasSpecifier(const LidarStreamerBuilder& parent);
 
-            LasConfig addLas(const std::string& filename);
-            LasConfig addLas(const std::filesystem::path& filepath);
+            LasConfig addLas(const std::string& filename)&;
+            LasConfig addLas(const std::filesystem::path& filepath)&;
 
             std::unique_ptr<LidarStreamer> buildInMemory() const;
             std::unique_ptr<LidarStreamer> buildHardDrive() const;
@@ -125,14 +135,24 @@ namespace lapis {
     };
 
     template<class Decorator, class... Args>
-    LidarStreamerBuilder& LidarStreamerBuilder::apply(Args&&... args) {
+    LidarStreamerBuilder& LidarStreamerBuilder::apply(
+        Args&&... args)
+    {
         auto oldChain = std::move(_decoratorChain);
 
-        _decoratorChain = [oldChain = std::move(oldChain),
+        _decoratorChain =
+            [oldChain = std::move(oldChain),
             ...capturedArgs = std::forward<Args>(args)]
-            (std::unique_ptr<LidarStreamer> base) mutable {
-            auto decorated = oldChain ? oldChain(std::move(base)) : std::move(base);
-            return std::make_unique<Decorator>(std::move(decorated), capturedArgs...);
+            (std::unique_ptr<LidarStreamer> base,
+                const LidarStreamerBuilder& builder)
+            {
+                auto decorated = oldChain
+                    ? oldChain(std::move(base), builder)
+                    : std::move(base);
+
+                return std::make_unique<Decorator>(
+                    std::move(decorated),
+                    capturedArgs...);
             };
 
         return *this;

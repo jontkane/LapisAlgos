@@ -1,5 +1,5 @@
 #include"test_pch.hpp"
-#include"..\AllLidarStreamers.hpp"
+#include"../AllLidarStreamers.hpp"
 
 TEST(LidarStreamerTest, TestLidarStreamerHardDrive)
 {
@@ -504,19 +504,24 @@ TEST(LidarStreamerTest, TestLidarStreamerCompositeCRSMismatch) {
     }
 
     std::vector<LasPoint> points3 = {
-        { 100, 200, 300, 5, 1 }
+    { -122, 47, 300, 5, 1 }
     };
     CoordRef crs3("EPSG:4326");
     CoordRef targetCrs("EPSG:32610");
 
     LidarStreamerComposite compositeWithCrs(targetCrs);
 
-    std::unique_ptr<LidarStreamer> streamer3 = std::make_unique<LidarStreamerMemory>(
-        points3, crs3, Extent(100, 100, 200, 200, crs3)
-    );
+    std::unique_ptr<LidarStreamer> streamer3 =
+        std::make_unique<LidarStreamerMemory>(
+            points3, crs3,
+            Extent(-122, -122, 47, 47, crs3)
+        );
+
     compositeWithCrs.addStream(std::move(streamer3));
 
-    EXPECT_TRUE(compositeWithCrs.getCoordRef().isConsistent(targetCrs));
+    EXPECT_TRUE(
+        compositeWithCrs.getCoordRef().isConsistent(targetCrs)
+    );
 }
 
 TEST(LidarStreamerTest, TestLidarStreamerCompositeWithFilters) {
@@ -892,8 +897,8 @@ TEST(LidarStreamerTest, TestLidarStreamerBuilder) {
     std::vector<CoordXY> rightPolyCoords = {
         { 299000.5, 4202002.5 },
         { 299001, 4202005 },
-        { 299001, 4202000},
-        { 299000.5, 4202000  }
+        { 299001, 4202000 },
+        { 299000.5, 4202000 }
     };
     Polygon leftPoly(leftPolyCoords, CoordRef{ "EPSG:6340+5703" });
     Polygon rightPoly(rightPolyCoords, CoordRef{ "EPSG:6340+5703" });
@@ -917,4 +922,48 @@ TEST(LidarStreamerTest, TestLidarStreamerBuilder) {
         EXPECT_LE(points.size(), expectedNPointsMax);
     }
 
+
+
+}
+
+TEST(LidarStreamerTest, TestReprojectFilterReset)
+{
+    using namespace lapis;
+
+    const CoordRef crs("EPSG:26910");
+
+    std::vector<LasPoint> points = {
+        { 300000, 4000000,  1, 0, 1 },
+        { 300001, 4000000, 10, 0, 1 },
+        { 300002, 4000000, 20, 0, 1 },
+        { 300003, 4000000,  2, 0, 1 }
+    };
+
+    auto memory = std::make_unique<LidarStreamerMemory>(
+        points,
+        crs,
+        Extent(300000, 300003, 4000000, 4000001, crs)
+    );
+
+    auto reproject = std::make_unique<LidarStreamerReproject>(
+        std::move(memory), crs
+    );
+
+    LidarStreamerMinMaxFilter filtered(
+        std::move(reproject), 5, 25
+    );
+
+    for (int cycle = 0; cycle < 2; ++cycle) {
+        SCOPED_TRACE(cycle);
+
+        auto batch = filtered.getPoints(4);
+
+        ASSERT_EQ(batch.size(), 2u);
+        EXPECT_DOUBLE_EQ(batch[0].z, 10);
+        EXPECT_DOUBLE_EQ(batch[1].z, 20);
+
+        EXPECT_FALSE(filtered.hasMorePoints());
+
+        filtered.reset();
+    }
 }

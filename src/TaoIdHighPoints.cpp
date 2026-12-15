@@ -3,7 +3,14 @@
 namespace lapis {
     TaoIdHighPoints::TaoIdHighPoints(coord_t minHtCsmZUnits, coord_t minDistCsmXYUnits)
         : _minHt(minHtCsmZUnits), _minDist(minDistCsmXYUnits)
-    {}
+    {
+        if (!std::isfinite(minHtCsmZUnits)) {
+            throw std::invalid_argument("minHtCsmZUnits must be finite");
+        }
+        if (!std::isfinite(minDistCsmXYUnits) || minDistCsmXYUnits < 0) {
+            throw std::invalid_argument("minDistCsmXYUnits must be finite and non-negative");
+        }
+	}
     std::vector<IDedTao> TaoIdHighPoints::process(const Raster<csm_t>& bufferedCsm, TaoIdGenerator idGen) const
     {
 		std::vector<IDedTao> candidates = _taoCandidates(bufferedCsm, idGen);
@@ -24,7 +31,16 @@ namespace lapis {
 			auto v = bufferedCsm.atCellUnsafe(tao.location);
 			sortableValues.emplace_back(v.value(), tao.location, tao.id);
 		}
-		std::sort(sortableValues.begin(), sortableValues.end(), [](auto& a, auto& b) {return a.value > b.value; });
+		std::sort(
+			sortableValues.begin(),
+			sortableValues.end(),
+			[](const auto& a, const auto& b) {
+				if (a.value != b.value) {
+					return a.value > b.value;
+				}
+
+				return a.cell < b.cell;
+			});
 
 		Raster<bool> masked{ (Alignment)bufferedCsm }; //this raster's values will be true for pixels which don't qualify as high points because they're too close to another high point
 
@@ -33,14 +49,20 @@ namespace lapis {
 		};
 		std::vector<RelativePosition> circle;
 
-		//this assumes square pixels, but the CSMs output by this library will always be square
-		rowcol_t maxPixels = (rowcol_t)std::ceil(std::abs(_minDist / bufferedCsm.xres()));
-		circle.reserve((size_t)maxPixels * maxPixels);
 
-		coord_t minDistPixSq = (_minDist / bufferedCsm.xres()) * (_minDist / bufferedCsm.xres());
-		for (rowcol_t r = -maxPixels; r <= maxPixels; ++r) {
-			for (rowcol_t c = -maxPixels; c <= maxPixels; ++c) {
-				if (r * r + c * c < minDistPixSq) {
+		const coord_t xres = bufferedCsm.xres();
+		const coord_t yres = bufferedCsm.yres();
+
+		const rowcol_t maxRows = static_cast<rowcol_t>(std::ceil(_minDist / yres));
+		const rowcol_t maxCols = static_cast<rowcol_t>(std::ceil(_minDist / xres));
+		const coord_t minDistSq = _minDist * _minDist;
+
+		for (rowcol_t r = -maxRows; r <= maxRows; ++r) {
+			for (rowcol_t c = -maxCols; c <= maxCols; ++c) {
+				coord_t dx = c * xres;
+				coord_t dy = r * yres;
+
+				if (dx * dx + dy * dy < minDistSq) {
 					circle.emplace_back(c, r);
 				}
 			}
@@ -82,10 +104,10 @@ namespace lapis {
 				}
 				bool isHighPoint = true;
 
-				//this setup with priority is to ensure that areas with strictly equal height only get one candidate
+				//this setup with priority is to ensure that areas with strictly equal height break ties deterministically
 				struct rc { rowcol_t row, col; };
-				std::vector<rc> higherPriorityNeighbors = { {row + 1,col},{row,col + 1},{row + 1,col + 1},{row - 1,col + 1} };
-				std::vector<rc> lowerPriorityNeighbors = { {row - 1,col},{row,col - 1},{row - 1,col - 1},{row + 1,col - 1} };
+				std::array<rc, 4> higherPriorityNeighbors = { { { row + 1,col },{row,col + 1},{row + 1,col + 1},{row - 1,col + 1} } };
+				std::array<rc, 4> lowerPriorityNeighbors = { { { row - 1,col },{row,col - 1},{row - 1,col - 1},{row + 1,col - 1} } };
 
 				for (auto& thisRC : higherPriorityNeighbors) {
 					rowcol_t rowNudge = thisRC.row;

@@ -29,7 +29,7 @@ namespace lapis {
 		this->max = max;
 		this->binSize = binSize;
 		currentQueue = 0;
-		size_t nBins = (size_t)std::ceil((max - min) / binSize);
+		size_t nBins = std::max(size_t{ 1 },static_cast<size_t>(std::ceil((max - min) / binSize)));
 		queues = std::vector<std::queue<cell_t>>(nBins);
 		_size = 0;
 	}
@@ -56,9 +56,17 @@ namespace lapis {
 		return out;
 	}
 
-	TaoSegWatershed::TaoSegWatershed(csm_t minHt, csm_t maxHt)
+	TaoSegWatershed::TaoSegWatershed(
+		csm_t minHt, csm_t maxHt)
 		: _minHt(minHt), _maxHt(maxHt)
-	{}
+	{
+		if (!std::isfinite(minHt) ||
+			!std::isfinite(maxHt) ||
+			maxHt < minHt) {
+			throw std::invalid_argument(
+				"Invalid watershed height range");
+		}
+	}
 	TaoSegAlgo::SegmentResults TaoSegWatershed::process(const Raster<csm_t>& bufferedCsm, const Extent& unbufferedExtent, const std::vector<IDedTao>& taos) const
 	{
 		//this is modified from https://arxiv.org/pdf/1511.04463.pdf
@@ -119,7 +127,7 @@ namespace lapis {
 		for (IDedTao tao : taos) {
 			coord_t x = bufferedCsm.xFromCellUnsafe(tao.location);
 			coord_t y = bufferedCsm.yFromCellUnsafe(tao.location);
-			if (!unbufferedExtent.contains(x, y)) {
+			if (!unbufferedExtent.containsHalfOpen(x, y)) {
 				//this tao has its stem outside the extent of the tile; it's another tile's problem
 				idsToNa.insert(tao.id);
 			}
@@ -127,10 +135,13 @@ namespace lapis {
 
 		for (cell_t cell : CellIterator(labels)) {
 			auto v = labels.atCellUnsafe(cell);
+
 			if (!v.has_value()) {
 				continue;
 			}
-			if (idsToNa.contains(v.value())) {
+
+			if (v.value() == TO_BE_LABELED ||
+				idsToNa.contains(v.value())) {
 				v.has_value() = false;
 			}
 		}

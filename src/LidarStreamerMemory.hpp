@@ -10,6 +10,7 @@ namespace lapis {
     public:
         LidarStreamerMemory(const std::vector<LasPoint>& points, const CoordRef& crs, const Extent& e);
         LidarStreamerMemory(std::vector<LasPoint>&& points, const CoordRef& crs, const Extent& e);
+
         const std::span<const LasPoint> getPoints(size_t n) override;
         bool hasMorePoints() const override;
         size_t nPoints() const override;

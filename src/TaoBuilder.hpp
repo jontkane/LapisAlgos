@@ -24,7 +24,7 @@ namespace lapis {
     * 
     * VectorDataset<Point>& highPoints = results.taos;
     * 
-    * auto& watershedResults = results.getSegmentsIfUnique<WatershedSeg>(); //works because there's only one watershed segmenter.
+    * auto& watershedResults = results.getSegmentsByDefaultName<WatershedSeg>();
     * 
     * //need to use the name because there are multiple McGaughey segmenters. The default name is stored in the static name() function of the segmenter class
     * auto& mcGaugheyResults = results.segmenterResults.at(TaoSegMcGaughey::name());
@@ -45,7 +45,7 @@ namespace lapis {
 
         //custom name for when you want multiple segmenters of the same class
         template<class TAOSEG, class... Args>
-        void addSegmenter(const std::string& name, Args&&... args);
+        void addNamedSegmenter(const std::string& name, Args&&... args);
 
         //minHt is the minimum height that will ever be part of a segment; values below that are treated as NoData
         //maxHt controls memory allocation. Values above maxHt will be treated as equal to maxHt
@@ -101,7 +101,7 @@ namespace lapis {
             std::unordered_map<std::string, SegmentResults> segmenterResults;
 
             template<class SEGALGO>
-            SegmentResults& getSegmentsIfUnique();
+            SegmentResults& getSegmentsByDefaultName();
         };
         TaoResults process(const Raster<csm_t>& bufferedCsm, const Extent& unbufferedExtent, TaoIdGenerator idGen) const;
 
@@ -126,7 +126,7 @@ namespace lapis {
         _segmenters[name] = std::make_unique<TAOSEG>(std::forward<Args>(args)...);
     }
     template<class TAOSEG, class ...Args>
-    inline void TaoBuilder::addSegmenter(const std::string& name, Args && ...args)
+    inline void TaoBuilder::addNamedSegmenter(const std::string& name, Args && ...args)
     {
         if (_segmenters.contains(name)) {
             throw std::runtime_error("TaoBuilder already has a segmenter with the name " + name);
@@ -134,7 +134,7 @@ namespace lapis {
         _segmenters[name] = std::make_unique<TAOSEG>(std::forward<Args>(args)...);
     }
     template<class SEGALGO>
-    inline TaoBuilder::TaoResults::SegmentResults& TaoBuilder::TaoResults::getSegmentsIfUnique()
+    inline TaoBuilder::TaoResults::SegmentResults& TaoBuilder::TaoResults::getSegmentsByDefaultName()
     {
         return segmenterResults.at(SEGALGO::name());
     }

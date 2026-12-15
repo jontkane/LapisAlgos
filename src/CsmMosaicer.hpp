@@ -29,7 +29,7 @@ namespace lapis {
             Alignment alignment;
         };
         using RasterVariant = std::variant<RasterMetadata, Raster<csm_t>>;
-        mutable std::vector<RasterVariant> _rasters;
+        std::vector<RasterVariant> _rasters;
     };
 }
 

@@ -14,6 +14,12 @@ namespace lapis {
     Raster<csm_t> CsmSmoother::getRaster() const
     {
         Raster<csm_t> r = _csm->getRaster();
+
+        if (_smoothWindow == 1) {
+            return r;
+        }
+
+        const Raster<csm_t> original = r;
         rowcol_t lookDist = _smoothWindow / 2;
         for (cell_t cell : CellIterator(r)) {
             auto v = r[cell];
@@ -34,7 +40,7 @@ namespace lapis {
                     if (neighborCol < 0 || neighborCol >= r.ncol()) {
                         continue;  
                     }
-                    auto neighborV = r.atRCUnsafe(neighborRow, neighborCol);
+                    auto neighborV = original.atRCUnsafe(neighborRow, neighborCol);
                     if (!neighborV.has_value()) {
                         continue;  
                     }

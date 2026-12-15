@@ -1,0 +1,5 @@
+Polygon buffer filter
+Elevation raster
+Identify ground points
+Other ground model aglorithms
+Other segmentation algorithms

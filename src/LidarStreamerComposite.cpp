@@ -27,10 +27,11 @@ namespace lapis {
     const std::span<const LasPoint> LidarStreamerComposite::getPoints(size_t n)
     {
         _buffer.clear();
-        _buffer.reserve(n);
         if (n == 0 || _currentStreamIndex >= _streams.size()) {
             return {};
         }
+        _buffer.reserve(std::min(n, nPointsRemaining()));
+
         size_t pointsFetched = 0;
         while (pointsFetched < n && _currentStreamIndex < _streams.size()) {
             auto& currentStream = _streams[_currentStreamIndex];
