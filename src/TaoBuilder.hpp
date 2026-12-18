@@ -6,6 +6,7 @@
 #include"TaoId.hpp"
 #include"TaoSeg.hpp"
 #include"TaoSegMcGaughey.hpp"
+#include"TaoSegWatershed.hpp"
 
 namespace lapis {
 
@@ -24,7 +25,7 @@ namespace lapis {
     * 
     * VectorDataset<Point>& highPoints = results.taos;
     * 
-    * auto& watershedResults = results.getSegmentsByDefaultName<WatershedSeg>();
+    * auto& watershedResults = results.getSegmentsByDefaultName<TaoSegWatershed>();
     * 
     * //need to use the name because there are multiple McGaughey segmenters. The default name is stored in the static name() function of the segmenter class
     * auto& mcGaugheyResults = results.segmenterResults.at(TaoSegMcGaughey::name());
@@ -50,20 +51,24 @@ namespace lapis {
         //minHt is the minimum height that will ever be part of a segment; values below that are treated as NoData
         //maxHt controls memory allocation. Values above maxHt will be treated as equal to maxHt
         //uses default name; adding watershed multiple times will throw
-        void addWatershed(csm_t minHt, csm_t maxHt);
+        // All watershed overloads retain the label and height rasters in rasterOnly mode.
+        void addWatershed(csm_t minHt, csm_t maxHt,
+            WatershedOutput output = WatershedOutput::rasterAndPolygons);
         //minHt will be the same value you pass to the constructor
         //maxHt will be 500, which should be sufficient for both feet and meters. It may allocate more memory than necessary.
         //uses default name; adding watershed multiple times will throw
-        void addWatershedDefaults();
+        void addWatershedDefaults(WatershedOutput output = WatershedOutput::rasterAndPolygons);
 
         //minHt is the minimum height that will ever be part of a segment; values below that are treated as NoData
         //maxHt controls memory allocation. Values above maxHt will be treated as equal to maxHt
         //custom name for when you want multiple watershed segmenters
-        void addWatershed(const std::string& name, csm_t minHt, csm_t maxHt);
+        void addWatershed(const std::string& name, csm_t minHt, csm_t maxHt,
+            WatershedOutput output = WatershedOutput::rasterAndPolygons);
         //minHt will be the same value you pass to the constructor
         //maxHt will be 500, which should be sufficient for both feet and meters. It may allocate more memory than necessary.
         //custom name for when you want multiple watershed segmenters
-        void addWatershedDefaults(const std::string& name);
+        void addWatershedDefaults(const std::string& name,
+            WatershedOutput output = WatershedOutput::rasterAndPolygons);
 
 
         //uses default name; adding McGaughey multiple times will throw

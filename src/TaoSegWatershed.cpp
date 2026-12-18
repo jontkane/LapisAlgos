@@ -57,8 +57,8 @@ namespace lapis {
 	}
 
 	TaoSegWatershed::TaoSegWatershed(
-		csm_t minHt, csm_t maxHt)
-		: _minHt(minHt), _maxHt(maxHt)
+		csm_t minHt, csm_t maxHt, WatershedOutput output)
+		: _minHt(minHt), _maxHt(maxHt), _output(output)
 	{
 		if (!std::isfinite(minHt) ||
 			!std::isfinite(maxHt) ||
@@ -148,7 +148,9 @@ namespace lapis {
 
 		SegmentResults out;
 		out.segmentRaster = std::move(labels);
-		out.segmentPolygons = rasterToMultiPolygonForTaos(*out.segmentRaster, nullptr);
+		if (_output == WatershedOutput::rasterAndPolygons) {
+			out.segmentPolygons = rasterToMultiPolygonForTaos(*out.segmentRaster, nullptr);
+		}
 
 		return out;
 	}

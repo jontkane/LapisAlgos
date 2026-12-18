@@ -9,21 +9,21 @@ namespace lapis {
         builder._minHtForIdAlgo = minHtCsmZUnits;
         return builder;
     }
-    void TaoBuilder::addWatershed(csm_t minHt, csm_t maxHt)
+    void TaoBuilder::addWatershed(csm_t minHt, csm_t maxHt, WatershedOutput output)
     {
-       addWatershed(TaoSegWatershed::name(), minHt, maxHt);
+        addWatershed(TaoSegWatershed::name(), minHt, maxHt, output);
     }
-    void TaoBuilder::addWatershedDefaults()
+    void TaoBuilder::addWatershedDefaults(WatershedOutput output)
     {
-        addWatershedDefaults(TaoSegWatershed::name());
+        addWatershedDefaults(TaoSegWatershed::name(), output);
     }
-    void TaoBuilder::addWatershed(const std::string& name, csm_t minHt, csm_t maxHt)
+    void TaoBuilder::addWatershed(const std::string& name, csm_t minHt, csm_t maxHt, WatershedOutput output)
     {
-        addNamedSegmenter<TaoSegWatershed>(name, minHt, maxHt);
+        addNamedSegmenter<TaoSegWatershed>(name, minHt, maxHt, output);
     }
-    void TaoBuilder::addWatershedDefaults(const std::string& name)
+    void TaoBuilder::addWatershedDefaults(const std::string& name, WatershedOutput output)
     {
-        addWatershed(name, _minHtForIdAlgo, 500);
+        addWatershed(name, _minHtForIdAlgo, 500, output);
     }
     void TaoBuilder::addMcGaughey(int nVertices, csm_t slopeChangeMultiplier, csm_t heightCutoffMultiplier, coord_t maxDistMultiplier, McGaugheySmoothType smoothType)
     {

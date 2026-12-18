@@ -91,7 +91,20 @@ TEST(TaoTest, WatershedTest) {
         auto result = watershedAlgo.process(r, unbuffered, taos);
 
         //1
-        EXPECT_TRUE(result.segmentRaster.has_value());
+        ASSERT_TRUE(result.segmentRaster.has_value());
+        TaoSegWatershed rasterOnly{ minHt, maxHt, WatershedOutput::rasterOnly };
+        auto labels = rasterOnly.process(r, unbuffered, taos);
+        EXPECT_FALSE(labels.segmentPolygons.has_value());
+        ASSERT_TRUE(labels.segmentRaster.has_value());
+        ASSERT_TRUE(labels.segmentRaster->isSameAlignment(*result.segmentRaster));
+        for (cell_t cell : CellIterator(*result.segmentRaster)) {
+            const auto expected = result.segmentRaster->atCell(cell);
+            const auto actual = labels.segmentRaster->atCell(cell);
+            ASSERT_EQ(expected.has_value(), actual.has_value()) << "Cell " << cell;
+            if (expected.has_value()) {
+                EXPECT_EQ(expected.value(), actual.value()) << "Cell " << cell;
+            }
+        }
 
         //2
         struct IDHasher {
@@ -318,6 +331,8 @@ TEST(TaoTest, TaoBuilderTest) {
     builder.addMcGaugheyFusionDefaults(); //default name, should be same as TaoSegMcGaughey::name()
     builder.addMcGaughey("McGaugheyTwo", 16, 4, 2. / 3, 3. / 4, McGaugheySmoothType::simple); //custom name, already-added algorithm
     builder.addWatershedDefaults("MyWatershed"); //custom name
+    builder.addWatershedDefaults(WatershedOutput::rasterOnly);
+    builder.addWatershed("Labels", 2, 500, WatershedOutput::rasterOnly);
     TaoSegMcGaughey mcgaugheyone = TaoSegMcGaughey::fusionDefaults();
     TaoSegMcGaughey mcgaugheytwo{ 16, 4, 2. / 3, 3. / 4, McGaugheySmoothType::simple };
     TaoSegWatershed watershed{ 2, 500 };
@@ -462,6 +477,10 @@ TEST(TaoTest, TaoBuilderTest) {
     ASSERT_TRUE(results.segmenterResults.contains("MyWatershed"));
     auto watershedResult = watershed.process(r, e, highPointsOutput);
     compareSegmenter("MyWatershed", watershedResult);
+    // Both builder paths should preserve the same labels and derived heights.
+    watershedResult.segmentPolygons.reset();
+    compareSegmenter(TaoSegWatershed::name(), watershedResult);
+    compareSegmenter("Labels", watershedResult);
     
 }
 
