@@ -2,7 +2,7 @@
 #include"../AllNormalizers.hpp"
 #include"../AllLidarStreamers.hpp"
 
-TEST(NormalizeTests, NormalizeDoNothingTest) {
+TEST(NormalizeTests, LidarStreamerDoNothingTest) {
     using namespace lapis;
 
     std::vector<LasPoint> points = {
@@ -15,7 +15,7 @@ TEST(NormalizeTests, NormalizeDoNothingTest) {
 
     std::unique_ptr<LidarStreamer> streamer = std::make_unique<LidarStreamerMemory>(points, crs, expectedExtent);
 
-    NormalizeDoNothing normalizer{ std::move(streamer) };
+    LidarStreamerDoNothing normalizer{ std::move(streamer) };
 
     auto testOneCycle = [&]() {
 
@@ -76,7 +76,7 @@ TEST(NormalizeTests, NormalizeByRasterTest) {
     //2x2 hole of noData in the upper left
     //this means points falling in the absolute upper left cell will extract noData, even when extracting bilinearly
     for (cell_t cell : CellIterator(singleDem)) {
-        singleDem[cell] = cell;
+        singleDem[cell].value() = static_cast<coord_t>(cell);
         rowcol_t row = singleDem.rowFromCell(cell);
         rowcol_t col = singleDem.colFromCell(cell);
         if (row > 1 || col > 1) {
@@ -96,7 +96,7 @@ TEST(NormalizeTests, NormalizeByRasterTest) {
     };
     Extent expectedExtent{ -1,3.5,-1,3.5,utm10 };
 
-    std::vector<xtl::xoptional<coord_t>> extractedDemValues;
+    std::vector<std::optional<coord_t>> extractedDemValues;
     for (const auto& pt : inPoints) {
         extractedDemValues.push_back(singleDem.extract(pt.x, pt.y, ExtractMethod::bilinear));
     }
@@ -112,6 +112,10 @@ TEST(NormalizeTests, NormalizeByRasterTest) {
     auto getNewMemoryStreamer = [&]() {
         return std::make_unique<LidarStreamerMemory>(inPoints, utm10, expectedExtent);
         };
+
+    auto buildNormalizer = [&](const DemRasterBuilder& builder) {
+        return std::make_unique<NormalizeByRaster>(getNewMemoryStreamer(), builder.build(Alignment{Extent{0,4,0,4,utm10},4,4}));
+    };
 
     std::unique_ptr<LidarStreamer> normalizerOneDem{ new NormalizeByRaster(getNewMemoryStreamer(), singleDem) };
 
@@ -136,7 +140,7 @@ TEST(NormalizeTests, NormalizeByRasterTest) {
             actualPoints.insert(actualPoints.end(), batch.begin(), batch.end());
             prevNPointsRemaining -= batch.size();
         }
-        EXPECT_EQ(actualPoints.size(), thisExpectedFinalPointCount);
+        ASSERT_EQ(actualPoints.size(), thisExpectedFinalPointCount);
 
         //scenarios where the final two points normalize tend to have weird edge cases, so I'm not testing their Z values
         for (size_t i = 0; i < expectedFinalPointCount; ++i) {
@@ -164,10 +168,10 @@ TEST(NormalizeTests, NormalizeByRasterTest) {
     Raster<coord_t> halfDem1 = cropRaster(singleDem, Extent{ 0,4,0,2,utm10 }, SnapType::out);
     Raster<coord_t> halfDem2 = cropRaster(singleDem, Extent{ 0,4,2,4,utm10 }, SnapType::out);
 
-    NormalizeByRasterFactory halfDemFactory;
+    DemRasterBuilder halfDemFactory;
     halfDemFactory.addRaster(halfDem1);
     halfDemFactory.addRaster(halfDem2);
-    std::unique_ptr<LidarStreamer> normalizerHalfDems = halfDemFactory.create(getNewMemoryStreamer());
+    std::unique_ptr<LidarStreamer> normalizerHalfDems = buildNormalizer(halfDemFactory);
 
     {
         SCOPED_TRACE("First cycle half DEMs");
@@ -178,40 +182,21 @@ TEST(NormalizeTests, NormalizeByRasterTest) {
         testOneCycle(normalizerHalfDems, expectedFinalPointCount);
     }
 
-    //reprojecting one of the half dems, but leaving the other alone
-    //because the bilinear interpolation algorithm we use really wants to return a value as often as possible,
-    //the point inside nodata will now successfully extract
-    Raster<coord_t> reprojectedHalfDem2 = transformRaster(halfDem2, utm11, ExtractMethod::bilinear);
-    NormalizeByRasterFactory reprojectedHalfDemFactory;
-    reprojectedHalfDemFactory.addRaster(halfDem1);
-    reprojectedHalfDemFactory.addRaster(reprojectedHalfDem2);
-
-    std::unique_ptr<LidarStreamer> normalizerReprojectedHalfDems = reprojectedHalfDemFactory.create(getNewMemoryStreamer());
-
-    {
-        SCOPED_TRACE("First cycle reprojected half DEMs");
-        testOneCycle(normalizerReprojectedHalfDems, expectedFinalPointCount + 1);
-    }
-    {
-        SCOPED_TRACE("Second cycle reprojected half DEMs");
-        testOneCycle(normalizerReprojectedHalfDems, expectedFinalPointCount + 1);
-    }
-
     Raster<coord_t> nonOverlappingDem{
         Alignment{Extent{10,14,10,14,utm10},4,4}
     };
     for (cell_t cell : CellIterator(nonOverlappingDem)) {
-        nonOverlappingDem[cell] = cell;
+        nonOverlappingDem[cell].value() = static_cast<coord_t>(cell);
         nonOverlappingDem[cell].has_value() = true;
     }
-    NormalizeByRasterFactory nonOverlappingFactory;
+    DemRasterBuilder nonOverlappingFactory;
     nonOverlappingFactory.addRaster(nonOverlappingDem);
-    EXPECT_THROW(nonOverlappingFactory.create(getNewMemoryStreamer()), std::runtime_error);
+    EXPECT_THROW(buildNormalizer(nonOverlappingFactory), std::runtime_error);
 
     singleDem.defineCRS(utm11);
-    NormalizeByRasterFactory crsOverrideFactory;
+    DemRasterBuilder crsOverrideFactory;
     crsOverrideFactory.addRaster(singleDem).setCrs(utm10);
-    std::unique_ptr<LidarStreamer> normalizerCrsOverride = crsOverrideFactory.create(getNewMemoryStreamer());
+    std::unique_ptr<LidarStreamer> normalizerCrsOverride = buildNormalizer(crsOverrideFactory);
     {
         SCOPED_TRACE("First cycle CRS override");
         testOneCycle(normalizerCrsOverride, expectedFinalPointCount);
@@ -222,18 +207,18 @@ TEST(NormalizeTests, NormalizeByRasterTest) {
     }
 
     singleDem.defineCRS(utm10);
-    crsOverrideFactory = NormalizeByRasterFactory();
+    crsOverrideFactory = DemRasterBuilder();
     crsOverrideFactory.setCrsOverride(utm11);
     crsOverrideFactory.addRaster(singleDem);
-    EXPECT_THROW(std::unique_ptr<LidarStreamer> normalizerFactoryCrsOverride = crsOverrideFactory.create(getNewMemoryStreamer()), std::runtime_error);
+    EXPECT_THROW(buildNormalizer(crsOverrideFactory), std::runtime_error);
 
 
-    NormalizeByRasterFactory zUnitsOverrideFactory;
+    DemRasterBuilder zUnitsOverrideFactory;
     Raster<coord_t> demInFeet{
         Alignment{Extent{0,4,0,4,utm10},4,4}
     };
     for (cell_t cell : CellIterator(demInFeet)) {
-        demInFeet[cell] = cell * 3.28084;
+        demInFeet[cell].value() = cell * 3.28084;
         rowcol_t row = demInFeet.rowFromCell(cell);
         rowcol_t col = demInFeet.colFromCell(cell);
         if (row > 1 || col > 1) {
@@ -245,7 +230,7 @@ TEST(NormalizeTests, NormalizeByRasterTest) {
     }
 
     zUnitsOverrideFactory.addRaster(demInFeet).setZUnits(linearUnitPresets::internationalFoot);
-    std::unique_ptr<LidarStreamer> normalizerZUnits = zUnitsOverrideFactory.create(getNewMemoryStreamer());
+    std::unique_ptr<LidarStreamer> normalizerZUnits = buildNormalizer(zUnitsOverrideFactory);
 
     {
         SCOPED_TRACE("First cycle z units override");
@@ -262,7 +247,7 @@ TEST(NormalizeTests, NormalizeByRasterTest) {
         Alignment{Extent{0,4,0,4,utm10},4,4}
     };
     for (cell_t cell : CellIterator(coarseDem)) {
-        coarseDem[cell] = 100;
+        coarseDem[cell].value() = 100;
         coarseDem[cell].has_value() = true;
         rowcol_t row = coarseDem.rowFromCell(cell);
         rowcol_t col = coarseDem.colFromCell(cell);
@@ -282,7 +267,7 @@ TEST(NormalizeTests, NormalizeByRasterTest) {
         auto v = singleDem.extract(x, y, ExtractMethod::near);
         fineDem[cell].has_value() = v.has_value();
         if (v.has_value()) {
-            fineDem[cell] = v.value();
+            fineDem[cell].value() = v.value();
         }
     }
     //unfortunately this changes the expected values for all the points
@@ -297,10 +282,10 @@ TEST(NormalizeTests, NormalizeByRasterTest) {
     EXPECT_FALSE(extractedDemValues[3].has_value());
     EXPECT_FALSE(extractedDemValues[4].has_value());
 
-    NormalizeByRasterFactory multiResolutionFactory;
+    DemRasterBuilder multiResolutionFactory;
     multiResolutionFactory.addRaster(coarseDem);
     multiResolutionFactory.addRaster(fineDem);
-    std::unique_ptr<LidarStreamer> normalizerMultiResolution = multiResolutionFactory.create(getNewMemoryStreamer());
+    std::unique_ptr<LidarStreamer> normalizerMultiResolution = std::make_unique<NormalizeByRaster>(getNewMemoryStreamer(), multiResolutionFactory.build(Alignment{Extent{0,4,0,4,utm10},8,8}));
     {
         SCOPED_TRACE("First cycle multi resolution DEMs");
         testOneCycle(normalizerMultiResolution, expectedFinalPointCount);

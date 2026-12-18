@@ -7,7 +7,6 @@
 namespace lapis {
     class LidarStreamerHardDrive : public LidarStreamer {
     public:
-        LidarStreamerHardDrive(const std::string& filename);
         LidarStreamerHardDrive(const std::filesystem::path& filepath);
         LidarStreamerHardDrive(LasReader&& reader);
         const std::span<const LasPoint> getPoints(size_t n) override;

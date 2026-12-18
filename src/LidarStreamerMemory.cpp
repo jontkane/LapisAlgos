@@ -50,4 +50,17 @@ namespace lapis {
         return false;
     }
 
+    LidarStreamerMemory::LidarStreamerMemory(std::unique_ptr<LidarStreamer> streamer)
+    {
+        std::vector<LasPoint> points;
+        points.reserve(streamer->nPointsRemaining());
+        for (const LasPoint& p : streamer->getPoints(streamer->nPointsRemaining())) {
+            points.push_back(p);
+        }
+        _points = std::move(points);
+        _currentIndex = 0;
+        _crs = streamer->getCoordRef();
+        _extent = streamer->getExtent();
+    }
+
 }

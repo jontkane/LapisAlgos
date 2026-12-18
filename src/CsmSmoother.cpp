@@ -1,8 +1,8 @@
 #include"CsmSmoother.hpp"
 
 namespace lapis {
-    CsmSmoother::CsmSmoother(std::unique_ptr<CsmMaker> csm, int smoothWindow)
-        : _csm(std::move(csm)), _smoothWindow(smoothWindow)
+    CsmSmoother::CsmSmoother(int smoothWindow)
+        : _smoothWindow(smoothWindow)
     {
         if (smoothWindow < 1) {
             throw std::invalid_argument("Smooth window must be at least 1");
@@ -11,9 +11,8 @@ namespace lapis {
             throw std::invalid_argument("Smooth window must be odd");
         }
     }
-    Raster<csm_t> CsmSmoother::getRaster() const
+    Raster<csm_t> CsmSmoother::operator()(const Raster<csm_t>& r) const
     {
-        Raster<csm_t> r = _csm->getRaster();
 
         if (_smoothWindow == 1) {
             return r;
@@ -51,17 +50,5 @@ namespace lapis {
             v.value() = sum / count;
         }
         return r;
-    }
-    void CsmSmoother::addPoints(const std::span<const LasPoint>& points)
-    {
-        _csm->addPoints(points);
-    }
-    void CsmSmoother::addPointsUnsafe(const std::span<const LasPoint>& points)
-    {
-        _csm->addPointsUnsafe(points);
-    }
-    CsmMaker::CsmMergeFunc CsmSmoother::getMergeFunction() const
-    {
-        return CsmMaker::mergeByMean;
     }
 }

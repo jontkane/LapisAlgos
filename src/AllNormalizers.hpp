@@ -3,6 +3,9 @@
 #define NORMALIZEALGOS_HPP
 
 #include"NormalizeByRaster.hpp"
-#include"NormalizeDoNothing.hpp"
+#include"NormalizeByGroundSurface.hpp"
+#include"GroundSurface.hpp"
+#include"GroundSurfaceRaster.hpp"
+#include"DemRasterBuilder.hpp"
 
 #endif

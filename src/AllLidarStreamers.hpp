@@ -6,10 +6,14 @@
 #include"LidarStreamerHardDrive.hpp"
 #include"LidarStreamerComposite.hpp"
 #include"LidarStreamerMemory.hpp"
-#include"LidarStreamerMinMaxFilter.hpp"
 #include"LidarStreamerReproject.hpp"
 #include"AllNormalizers.hpp"
-#include"LidarStreamerBuilder.hpp"
 #include"LidarStreamerEmpty.hpp"
+
+#include"LidarStreamerConvertZUnits.hpp"
+#include"LidarStreamerDoNothingDecorator.hpp"
+#include"LidarStreamerFilter.hpp"
+#include"CompositeLidarBuilder.hpp"
+#include"LidarPipeline.hpp"
 
 #endif

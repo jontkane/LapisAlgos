@@ -100,39 +100,31 @@ namespace lapis {
 
 			int currentSpacing = 1;
 			CoordXY prevPoint{ x,y };
-			xtl::xoptional<csm_t> prevHeight = height;
+			std::optional<csm_t> prevHeight = height;
 			CoordXY currentPoint = getPoint(currentSpacing);
-			xtl::xoptional<csm_t> currentHeight = bufferedCsm.extract(currentPoint.x, currentPoint.y, ExtractMethod::bilinear);
+			std::optional<csm_t> currentHeight = bufferedCsm.extract(currentPoint.x, currentPoint.y, ExtractMethod::bilinear);
 			CoordXY nextPoint = getPoint(currentSpacing + 1);
-			xtl::xoptional<csm_t> nextHeight = bufferedCsm.extract(nextPoint.x, nextPoint.y, ExtractMethod::bilinear);
+			std::optional<csm_t> nextHeight = bufferedCsm.extract(nextPoint.x, nextPoint.y, ExtractMethod::bilinear);
 
-			bool boundaryFound = false;
-			if (!currentHeight.has_value()) {
-				boundaryFound = true;
-			}
 
-			while (!boundaryFound) {
+			while (currentHeight.has_value()) {
 				//we've hit the maximum allowed distance
 				if (currentSpacing >= nPoints) {
-					boundaryFound = true;
 					break;
 				}
 
 				//we've hit the edge of the acquistion
 				if (!nextHeight.has_value()) {
-					boundaryFound = true;
 					break;
 				}
 
 				//we've hit a local minimum
 				if (currentHeight.value() < prevHeight.value() && currentHeight.value() <= nextHeight.value()) {
-					boundaryFound = true;
 					break;
 				}
 
 				//we've gone too far below the high point
 				if (currentHeight.value() < heightCutoff && prevHeight.value() < heightCutoff && nextHeight.value() < heightCutoff) {
-					boundaryFound = true;
 					break;
 				}
 
@@ -141,19 +133,17 @@ namespace lapis {
 				csm_t nextDiff = currentHeight.value() - nextHeight.value();
 				if (prevDiff > 0 && nextDiff > 0) {
 					if (nextDiff > prevDiff * _slopeChangeMultiplier) {
-						boundaryFound = true;
+						break;
 					}
 				}
 
-				if (!boundaryFound) {
-					currentSpacing++;
-					prevPoint = currentPoint;
-					prevHeight = currentHeight;
-					currentPoint = nextPoint;
-					currentHeight = nextHeight;
-					nextPoint = getPoint(currentSpacing + 1);
-					nextHeight = bufferedCsm.extract(nextPoint.x, nextPoint.y, ExtractMethod::bilinear);
-				}
+				currentSpacing++;
+				prevPoint = currentPoint;
+				prevHeight = currentHeight;
+				currentPoint = nextPoint;
+				currentHeight = nextHeight;
+				nextPoint = getPoint(currentSpacing + 1);
+				nextHeight = bufferedCsm.extract(nextPoint.x, nextPoint.y, ExtractMethod::bilinear);
 
 			}
 			vertexDistances.push_back(currentSpacing * pointSpacing);

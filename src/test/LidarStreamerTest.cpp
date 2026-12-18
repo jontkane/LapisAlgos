@@ -106,6 +106,7 @@ TEST(LidarStreamerTest, TestLidarStreamerMemory) {
             EXPECT_EQ(streamer.nPointsRemaining(), prevNPointsRemaining - newPoints.size());
             prevNPointsRemaining = streamer.nPointsRemaining();
         }
+        ASSERT_EQ(retrievedPoints.size(), origPoints.size());
         for (size_t i = 0; i < origPoints.size(); i++) {
             EXPECT_EQ(retrievedPoints[i].x, origPoints[i].x);
             EXPECT_EQ(retrievedPoints[i].y, origPoints[i].y);
@@ -284,13 +285,13 @@ TEST(LidarStreamerTest, TestLidarStreamerMinMaxFilter) {
     constexpr coord_t minZ = 3313;
     constexpr coord_t maxZ = 3313.1;
 
-    LidarStreamerMinMaxFilter minMaxFilteredHardDriveStreamer(std::move(hardDriveStreamer), minZ, maxZ);
+    LidarStreamerFilter<MinMaxFilter> minMaxFilteredHardDriveStreamer(std::move(hardDriveStreamer), MinMaxFilter{minZ, maxZ});
     size_t origNPoints = minMaxFilteredHardDriveStreamer.nPoints();
     Extent origExtent = minMaxFilteredHardDriveStreamer.getExtent();
     size_t expectedNPoints = 14;
     const CoordRef expectedCrs{ "EPSG:6340+5703" };
 
-    auto testOneCycle = [&](LidarStreamerMinMaxFilter& streamer) {
+    auto testOneCycle = [&](LidarStreamerFilter<MinMaxFilter>& streamer) {
         EXPECT_TRUE(streamer.hasMorePoints());
         EXPECT_TRUE(streamer.nPoints() <= origNPoints);
         EXPECT_TRUE(streamer.nPointsRemaining() <= origNPoints);
@@ -348,7 +349,7 @@ TEST(LidarStreamerTest, TestLidarStreamerMinMaxFilter) {
         Extent(0, 1, 0, 1, expectedCrs)
     );
     origExtent = memoryStreamer->getExtent();
-    LidarStreamerMinMaxFilter minMaxFilteredMemoryStreamer(std::move(memoryStreamer), minZ, maxZ);
+    LidarStreamerFilter<MinMaxFilter> minMaxFilteredMemoryStreamer(std::move(memoryStreamer), MinMaxFilter{minZ, maxZ});
     {
         SCOPED_TRACE("First Memory Cycle");
         testOneCycle(minMaxFilteredMemoryStreamer);
@@ -407,7 +408,7 @@ TEST(LidarStreamerTest, TestLidarStreamerComposite) {
             prevRemaining = composite.nPointsRemaining();
         }
 
-        EXPECT_EQ(allPoints.size(), points1.size() + points2.size());
+        ASSERT_EQ(allPoints.size(), points1.size() + points2.size());
 
         for (size_t i = 0; i < points1.size(); i++) {
             EXPECT_EQ(allPoints[i].x, points1[i].x);
@@ -477,7 +478,7 @@ TEST(LidarStreamerTest, TestLidarStreamerCompositeCRSMismatch) {
             allPoints.insert(allPoints.end(), batch.begin(), batch.end());
         }
 
-        EXPECT_EQ(allPoints.size(), points1.size() + points2.size());
+        ASSERT_EQ(allPoints.size(), points1.size() + points2.size());
 
         for (size_t i = 0; i < points1.size(); i++) {
             EXPECT_NEAR(allPoints[i].x, points1[i].x, 0.1);
@@ -550,11 +551,11 @@ TEST(LidarStreamerTest, TestLidarStreamerCompositeWithFilters) {
         memoryPoints2, crs, Extent(2, 4, 2, 4, crs)
     );
 
-    std::unique_ptr<LidarStreamer> filteredStreamer1 = std::make_unique<LidarStreamerMinMaxFilter>(
-        std::move(memoryStreamer1), minZ, maxZ
+    std::unique_ptr<LidarStreamer> filteredStreamer1 = std::make_unique<LidarStreamerFilter<MinMaxFilter>>(
+        std::move(memoryStreamer1), MinMaxFilter{minZ, maxZ}
     );
-    std::unique_ptr<LidarStreamer> filteredStreamer2 = std::make_unique<LidarStreamerMinMaxFilter>(
-        std::move(memoryStreamer2), minZ, maxZ
+    std::unique_ptr<LidarStreamer> filteredStreamer2 = std::make_unique<LidarStreamerFilter<MinMaxFilter>>(
+        std::move(memoryStreamer2), MinMaxFilter{minZ, maxZ}
     );
 
     LidarStreamerComposite composite;
@@ -587,7 +588,7 @@ TEST(LidarStreamerTest, TestLidarStreamerCompositeWithFilters) {
             prevRemaining = composite.nPointsRemaining();
         }
 
-        EXPECT_EQ(allPoints.size(), expectedTotalPoints);
+        ASSERT_EQ(allPoints.size(), expectedTotalPoints);
 
         EXPECT_EQ(allPoints[0].intensity, 10);
         EXPECT_EQ(allPoints[1].intensity, 20);
@@ -613,9 +614,9 @@ TEST(LidarStreamerTest, TestLidarStreamerCompositeWithFilters) {
 
     LidarStreamerComposite mixedComposite;
 
-    std::unique_ptr<LidarStreamer> filteredStreamer = std::make_unique<LidarStreamerMinMaxFilter>(
+    std::unique_ptr<LidarStreamer> filteredStreamer = std::make_unique<LidarStreamerFilter<MinMaxFilter>>(
         std::make_unique<LidarStreamerMemory>(memoryPoints1, crs, Extent(0, 1, 0, 1, crs)),
-        minZ, maxZ
+        MinMaxFilter{minZ, maxZ}
     );
     std::unique_ptr<LidarStreamer> unfilteredStreamer = std::make_unique<LidarStreamerMemory>(
         unfilteredPoints, crs, Extent(5, 6, 5, 6, crs)
@@ -633,297 +634,11 @@ TEST(LidarStreamerTest, TestLidarStreamerCompositeWithFilters) {
         mixedPoints.insert(mixedPoints.end(), batch.begin(), batch.end());
     }
 
-    EXPECT_EQ(mixedPoints.size(), 4);
+    ASSERT_EQ(mixedPoints.size(), 4);
     EXPECT_EQ(mixedPoints[0].intensity, 10);
     EXPECT_EQ(mixedPoints[1].intensity, 20);
     EXPECT_EQ(mixedPoints[2].intensity, 70);
     EXPECT_EQ(mixedPoints[3].intensity, 80);
-}
-
-TEST(LidarStreamerTest, TestLidarStreamerBuilder) {
-    using namespace lapis;
-
-    LidarStreamerBuilder builder;
-    std::string lasfilename = std::string(LAPISALGOSTESTFILES) + "/testlaz14.laz";
-    constexpr size_t lasNPoints = 93;
-    std::string demfilename = std::string(LAPISALGOSTESTFILES) + "/testlazground.img";
-
-
-    auto lasSpec = builder.createLasSpecifier();
-    lasSpec.addLas(lasfilename);
-
-    //first just testing the basics
-    {
-        std::unique_ptr<LidarStreamer> streamer = lasSpec.buildInMemory();
-        EXPECT_TRUE(streamer->hasMorePoints());
-        EXPECT_EQ(streamer->nPoints(), lasNPoints);
-        EXPECT_EQ(streamer->nPointsRemaining(), lasNPoints);
-        EXPECT_TRUE(streamer->getCoordRef().isConsistent(CoordRef{ "EPSG:6340+5703" }));
-        Extent actualExtent = streamer->getExtent();
-        Extent expectedExtent{ lasfilename };
-        EXPECT_TRUE(actualExtent == expectedExtent);
-
-        auto points = streamer->getPoints(streamer->nPoints());
-        EXPECT_EQ(points.size(), 93);
-    }
-    {
-        auto streamer = lasSpec.buildHardDrive();
-        EXPECT_TRUE(streamer->hasMorePoints());
-        EXPECT_EQ(streamer->nPoints(), lasNPoints);
-        EXPECT_EQ(streamer->nPointsRemaining(), lasNPoints);
-        EXPECT_TRUE(streamer->getCoordRef().isConsistent(CoordRef{ "EPSG:6340+5703" }));
-        Extent actualExtent = streamer->getExtent();
-        Extent expectedExtent{ lasfilename };
-        EXPECT_TRUE(actualExtent == expectedExtent);
-        auto points = streamer->getPoints(streamer->nPoints());
-        EXPECT_EQ(points.size(), lasNPoints);
-    }
-
-    //filters should do something
-    builder.reset();
-    builder.addFilter(std::make_shared<LasFilterFirstReturns>());
-    lasSpec = builder.createLasSpecifier();
-    lasSpec.addLas(lasfilename);
-    {
-        size_t expectedNPoints = 91; //2 points fail the filter
-        auto streamer = lasSpec.buildInMemory(); //buildInMemory causes filters to be applied before nPoint is calculated
-        EXPECT_TRUE(streamer->hasMorePoints());
-        EXPECT_GE(streamer->nPoints(), expectedNPoints);
-        EXPECT_GE(streamer->nPointsRemaining(), expectedNPoints);
-        auto points = streamer->getPoints(streamer->nPoints());
-        EXPECT_EQ(points.size(), expectedNPoints);
-        for (const LasPoint& p : points) {
-            EXPECT_EQ(p.returnNumber, 1);
-        }
-    }
-
-    //manul crs and unit specification
-    builder.reset();
-    builder.setLasCrsOverride(CoordRef("EPSG:26910"));
-    builder.setLasZUnitsOverride(linearUnitPresets::internationalFoot);
-    lasSpec = builder.createLasSpecifier();
-    lasSpec.addLas(lasfilename);
-    {
-        auto streamer = lasSpec.buildInMemory();
-        EXPECT_TRUE(streamer->hasMorePoints());
-        EXPECT_EQ(streamer->nPoints(), lasNPoints);
-        EXPECT_EQ(streamer->nPointsRemaining(), lasNPoints);
-        EXPECT_TRUE(streamer->getCoordRef().isConsistent(CoordRef{ "EPSG:26910", linearUnitPresets::internationalFoot }));
-        EXPECT_DOUBLE_EQ(streamer->getCoordRef().getZUnits().convertOneToSI(1), linearUnitPresets::internationalFoot.convertOneToSI(1));
-    }
-    builder.reset();
-    lasSpec = builder.createLasSpecifier();
-    lasSpec.addLas(lasfilename).setCrs(CoordRef("EPSG:26910")).setZUnits(linearUnitPresets::internationalFoot);
-    {
-        auto streamer = lasSpec.buildInMemory();
-        EXPECT_TRUE(streamer->hasMorePoints());
-        EXPECT_EQ(streamer->nPoints(), lasNPoints);
-        EXPECT_EQ(streamer->nPointsRemaining(), lasNPoints);
-        EXPECT_TRUE(streamer->getCoordRef().isConsistent(CoordRef{ "EPSG:26910", linearUnitPresets::internationalFoot }));
-        EXPECT_DOUBLE_EQ(streamer->getCoordRef().getZUnits().convertOneToSI(1), linearUnitPresets::internationalFoot.convertOneToSI(1));
-    }
-
-    //multiple las files
-    builder.reset();
-    lasSpec = builder.createLasSpecifier();
-    lasSpec.addLas(lasfilename);
-    lasSpec.addLas(lasfilename);
-    {
-        auto streamer = lasSpec.buildInMemory();
-        EXPECT_TRUE(streamer->hasMorePoints());
-        EXPECT_EQ(streamer->nPoints(), lasNPoints * 2);
-        EXPECT_EQ(streamer->nPointsRemaining(), lasNPoints * 2);
-        EXPECT_TRUE(streamer->getCoordRef().isConsistent(CoordRef{ "EPSG:6340+5703" }));
-        auto points = streamer->getPoints(streamer->nPoints());
-        EXPECT_EQ(points.size(), lasNPoints * 2);
-    }
-
-    //apply decorator
-    builder.reset();
-    builder.apply<LidarStreamerMinMaxFilter>(3313, 9000);
-    lasSpec = builder.createLasSpecifier();
-    lasSpec.addLas(lasfilename);
-    {
-        size_t expectedNPoints = 58;
-        auto streamer = lasSpec.buildInMemory();
-        EXPECT_TRUE(streamer->hasMorePoints());
-        EXPECT_GE(streamer->nPoints(), expectedNPoints);
-        EXPECT_GE(streamer->nPointsRemaining(), expectedNPoints);
-        auto points = streamer->getPoints(streamer->nPoints());
-        EXPECT_EQ(points.size(), expectedNPoints);
-    }
-
-    //normalize by dem
-    builder.reset();
-    builder.addDem(demfilename);
-    builder.normalizeByDem();
-    lasSpec = builder.createLasSpecifier();
-    lasSpec.addLas(lasfilename);
-    {
-        //all the Z values should be between -1 and +2 now
-        auto streamer = lasSpec.buildInMemory();
-        EXPECT_TRUE(streamer->hasMorePoints());
-        EXPECT_EQ(streamer->nPoints(), lasNPoints);
-        EXPECT_EQ(streamer->nPointsRemaining(), lasNPoints);
-        auto points = streamer->getPoints(streamer->nPoints());
-        for (const LasPoint& p : points) {
-            EXPECT_GE(p.z, -1);
-            EXPECT_LE(p.z, 2);
-        }
-    }
-
-    //decorators should be applied in order
-    builder.reset();
-    builder.addDem(demfilename);
-    builder.normalizeByDem().apply<LidarStreamerMinMaxFilter>(0, 1);
-    lasSpec = builder.createLasSpecifier();
-    lasSpec.addLas(lasfilename);
-    {
-        //all the Z values should be between 0 and 1 now because the filter is applied after the normalization
-        size_t expectedNPoints = 90;
-        auto streamer = lasSpec.buildInMemory();
-        EXPECT_TRUE(streamer->hasMorePoints());
-        EXPECT_GE(streamer->nPoints(), expectedNPoints);
-        EXPECT_GE(streamer->nPointsRemaining(), expectedNPoints);
-        auto points = streamer->getPoints(streamer->nPoints());
-        for (const LasPoint& p : points) {
-            EXPECT_GE(p.z, 0);
-            EXPECT_LE(p.z, 1);
-        }
-    }
-    //doing the same decorators in the other order
-    builder.reset();
-    builder.addDem(demfilename);
-    builder.apply<LidarStreamerMinMaxFilter>(0,1).normalizeByDem();
-    lasSpec = builder.createLasSpecifier();
-    lasSpec.addLas(lasfilename);
-    { 
-        //no points should pass filter this time
-        size_t expectedNPoints = 0;
-        auto streamer = lasSpec.buildInMemory();
-        //hasmorepoints is a little ambiguous here, so not testing it
-        
-        auto points = streamer->getPoints(streamer->nPoints());
-        EXPECT_EQ(points.size(), expectedNPoints);
-    }
-
-    //normalizing by dem without any dems should throw
-    builder.reset();
-    builder.normalizeByDem();
-    lasSpec = builder.createLasSpecifier();
-    lasSpec.addLas(lasfilename);
-    EXPECT_THROW(lasSpec.buildInMemory(), std::runtime_error);
-
-    //specifying an extent should cause non-overlapping las files to be ignored
-    builder.reset();
-    builder.setAOI(Extent(0, 1, 0, 1));
-    lasSpec = builder.createLasSpecifier();
-    lasSpec.addLas(lasfilename);
-    {
-        //no las files should pass the filter
-        auto streamer = lasSpec.buildInMemory();
-        auto points = streamer->getPoints(streamer->nPoints());
-        EXPECT_EQ(points.size(), 0);
-    }
-
-    //specifying an extent should also apply a filter to the points of files that do pass
-    builder.reset();
-    builder.setAOI(Extent(299001, 299050, 4201090, 4202050));
-    lasSpec = builder.createLasSpecifier();
-    lasSpec.addLas(lasfilename);
-    {
-        size_t expectedNPoints = 8;
-        auto streamer = lasSpec.buildInMemory();
-        EXPECT_TRUE(streamer->hasMorePoints());
-        EXPECT_GE(streamer->nPoints(), expectedNPoints);
-        EXPECT_GE(streamer->nPointsRemaining(), expectedNPoints);
-        auto points = streamer->getPoints(streamer->nPoints());
-        EXPECT_EQ(points.size(), expectedNPoints);
-    }
-
-    //polygon aoi
-    builder.reset();
-    std::vector<CoordXY> polygonCoords = {
-        { 299000, 4202000 },
-        { 299001, 4202000 },
-        { 299001, 4202005 },
-    };
-    Polygon aoiPolygon(polygonCoords, CoordRef{ "EPSG:6340+5703" });
-    builder.setAOI(aoiPolygon);
-    lasSpec = builder.createLasSpecifier();
-    lasSpec.addLas(lasfilename);
-    {
-        size_t expectedNPointsMin = 38;
-        size_t expectedNPointsMax = 40; //no guarantee is made for points exactly on the edge
-        auto streamer = lasSpec.buildInMemory();
-        EXPECT_TRUE(streamer->hasMorePoints());
-        EXPECT_GE(streamer->nPoints(), expectedNPointsMin);
-        EXPECT_LE(streamer->nPoints(), expectedNPointsMax);
-        EXPECT_GE(streamer->nPointsRemaining(), expectedNPointsMin);
-        EXPECT_LE(streamer->nPointsRemaining(), expectedNPointsMax);
-        auto points = streamer->getPoints(streamer->nPoints());
-        EXPECT_GE(points.size(), expectedNPointsMin);
-        EXPECT_LE(points.size(), expectedNPointsMax);
-    }
-
-    //polygons should be projected as necessary in the background
-    builder.reset();
-    aoiPolygon.projectInPlace(CoordRef{ "EPSG:26910" });
-    builder.setAOI(aoiPolygon);
-    lasSpec = builder.createLasSpecifier();
-    lasSpec.addLas(lasfilename);
-    {
-        size_t expectedNPointsMin = 38;
-        size_t expectedNPointsMax = 40; //no guarantee is made for points exactly on the edge
-        auto streamer = lasSpec.buildInMemory();
-        EXPECT_TRUE(streamer->hasMorePoints());
-        EXPECT_GE(streamer->nPoints(), expectedNPointsMin);
-        EXPECT_LE(streamer->nPoints(), expectedNPointsMax);
-        EXPECT_GE(streamer->nPointsRemaining(), expectedNPointsMin);
-        EXPECT_LE(streamer->nPointsRemaining(), expectedNPointsMax);
-        auto points = streamer->getPoints(streamer->nPoints());
-        EXPECT_GE(points.size(), expectedNPointsMin);
-        EXPECT_LE(points.size(), expectedNPointsMax);
-    }
-
-    //multipolygon
-    //this is just dividing the previous polygon into two and making sure we get the same result
-    builder.reset();
-    std::vector<CoordXY> leftPolyCoords = {
-        { 299000, 4202000 },
-        { 299000.5, 4202002.5 },
-        { 299000.5, 4202000 },
-    };
-    std::vector<CoordXY> rightPolyCoords = {
-        { 299000.5, 4202002.5 },
-        { 299001, 4202005 },
-        { 299001, 4202000 },
-        { 299000.5, 4202000 }
-    };
-    Polygon leftPoly(leftPolyCoords, CoordRef{ "EPSG:6340+5703" });
-    Polygon rightPoly(rightPolyCoords, CoordRef{ "EPSG:6340+5703" });
-    MultiPolygon multiPoly{};
-    multiPoly.addPolygon(leftPoly);
-    multiPoly.addPolygon(rightPoly);
-    builder.setAOI(multiPoly);
-    lasSpec = builder.createLasSpecifier();
-    lasSpec.addLas(lasfilename);
-    {
-        size_t expectedNPointsMin = 38;
-        size_t expectedNPointsMax = 40; //no guarantee is made for points exactly on the edge
-        auto streamer = lasSpec.buildInMemory();
-        EXPECT_TRUE(streamer->hasMorePoints());
-        EXPECT_GE(streamer->nPoints(), expectedNPointsMin);
-        EXPECT_LE(streamer->nPoints(), expectedNPointsMax);
-        EXPECT_GE(streamer->nPointsRemaining(), expectedNPointsMin);
-        EXPECT_LE(streamer->nPointsRemaining(), expectedNPointsMax);
-        auto points = streamer->getPoints(streamer->nPoints());
-        EXPECT_GE(points.size(), expectedNPointsMin);
-        EXPECT_LE(points.size(), expectedNPointsMax);
-    }
-
-
-
 }
 
 TEST(LidarStreamerTest, TestReprojectFilterReset)
@@ -949,8 +664,8 @@ TEST(LidarStreamerTest, TestReprojectFilterReset)
         std::move(memory), crs
     );
 
-    LidarStreamerMinMaxFilter filtered(
-        std::move(reproject), 5, 25
+    LidarStreamerFilter<MinMaxFilter> filtered(
+        std::move(reproject), MinMaxFilter{5, 25}
     );
 
     for (int cycle = 0; cycle < 2; ++cycle) {

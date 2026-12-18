@@ -49,7 +49,7 @@ TEST(CsmTest, CsmMaxHeightTest) {
         EXPECT_LE(result.xmin(), expected.xmin());
         EXPECT_LE(result.ymin(), expected.ymin());
         EXPECT_GE(result.xmax(), expected.xmax());
-        EXPECT_GE(result.xmax(), expected.xmax());
+        EXPECT_GE(result.ymax(), expected.ymax());
         EXPECT_TRUE(expected.crs().isConsistent(result.crs()));
 
         for (cell_t expectedCell : CellIterator(expected)) {
@@ -81,7 +81,7 @@ TEST(CsmTest, CsmMaxHeightTest) {
 
         CsmMaxHeight maker{ a };
         maker.addPoints(points);
-        Raster<csm_t> result = maker.getRaster();
+        Raster<csm_t> result = maker.finish();
 
         compareRasters(expected, result);
     }
@@ -97,7 +97,7 @@ TEST(CsmTest, CsmMaxHeightTest) {
         addPoint(points, expected, 5.3, 5.7, 7);
         CsmMaxHeight maker{ a };
         maker.addPointsUnsafe(points);
-        Raster<csm_t> result = maker.getRaster();
+        Raster<csm_t> result = maker.finish();
         compareRasters(expected, result);
     }
 
@@ -115,7 +115,7 @@ TEST(CsmTest, CsmMaxHeightTest) {
         addPointRadius(points, expected, 5.3, 5.7, 7, radius);
         CsmMaxHeight maker{ a, radius * 2 };
         maker.addPoints(points);
-        Raster<csm_t> result = maker.getRaster();
+        Raster<csm_t> result = maker.finish();
         compareRasters(expected, result);
     }
 
@@ -134,7 +134,7 @@ TEST(CsmTest, CsmMaxHeightTest) {
 
         CsmMaxHeight maker{ a, radius * 2 };
         maker.addPointsUnsafe(points);
-        Raster<csm_t> result = maker.getRaster();
+        Raster<csm_t> result = maker.finish();
         compareRasters(expected, result);
     }
 }
@@ -156,9 +156,7 @@ TEST(CsmTest, CsmSmootherTest) {
         }
     }
 
-    std::unique_ptr<CsmMaker> constantValueMaker = std::make_unique<CsmPreMade>(constantValue);
-    CsmSmoother smoother{ std::move(constantValueMaker), 3 };
-    Raster<csm_t> smoothed = smoother.getRaster();
+    Raster<csm_t> smoothed = CsmSmoother{3}(constantValue);
 
     //we expect equality of the input and output
     ASSERT_TRUE((Alignment)smoothed == (Alignment)constantValue);
@@ -189,9 +187,7 @@ TEST(CsmTest, CsmSmootherTest) {
         }
     }
 
-    std::unique_ptr<CsmMaker> allDifferentMaker = std::make_unique<CsmPreMade>(allDifferent);
-    CsmSmoother allDifferentSmoother{ std::move(allDifferentMaker), 3 };
-    Raster<csm_t> allDifferentSmoothed = allDifferentSmoother.getRaster();
+    Raster<csm_t> allDifferentSmoothed = CsmSmoother{3}(allDifferent);
 
     auto testOneOutput = [&](const Raster<csm_t>& input, const Raster<csm_t>& output, int windowRadius) {
         ASSERT_TRUE((Alignment)output == (Alignment)input);
@@ -234,13 +230,10 @@ TEST(CsmTest, CsmSmootherTest) {
         };
     testOneOutput(allDifferent, allDifferentSmoothed, 1);
 
-    allDifferentMaker = std::make_unique<CsmPreMade>(allDifferent);
-    CsmSmoother allDifferentSmoother5{ std::move(allDifferentMaker), 5 };
-    Raster<csm_t> allDifferentSmoothed5 = allDifferentSmoother5.getRaster();
+    Raster<csm_t> allDifferentSmoothed5 = CsmSmoother{5}(allDifferent);
     testOneOutput(allDifferent, allDifferentSmoothed5, 2);
 
-    CsmSmoother allDifferentSmoother1{ std::make_unique<CsmPreMade>(allDifferent), 1 };
-    Raster<csm_t> allDifferentSmoothed1 = allDifferentSmoother1.getRaster();
+    Raster<csm_t> allDifferentSmoothed1 = CsmSmoother{1}(allDifferent);
     ASSERT_TRUE((Alignment)allDifferentSmoothed1 == (Alignment)allDifferent);
     for (cell_t cell : CellIterator(allDifferent)) {
         auto expectedV = allDifferent.atCell(cell);
@@ -268,8 +261,7 @@ TEST(CsmTest, CsmFillerTest) {
             v.value() = 5.0;
         }
 
-        CsmFiller filler{ std::make_unique<CsmPreMade>(fullyFilled), 4, 3.0 };
-        Raster<csm_t> result = filler.getRaster();
+        Raster<csm_t> result = CsmFiller{4, 3.0}(fullyFilled);
 
         for (cell_t cell : CellIterator(fullyFilled)) {
             EXPECT_TRUE(result.atCell(cell).has_value());
@@ -288,8 +280,7 @@ TEST(CsmTest, CsmFillerTest) {
         auto hole = oneHole.atRC(3, 3);
         hole.has_value() = false;
 
-        CsmFiller filler{ std::make_unique<CsmPreMade>(oneHole), 4, 2.0 };
-        Raster<csm_t> result = filler.getRaster();
+        Raster<csm_t> result = CsmFiller{4, 2.0}(oneHole);
 
         auto filled = result.atRC(3, 3);
         EXPECT_TRUE(filled.has_value());
@@ -309,8 +300,7 @@ TEST(CsmTest, CsmFillerTest) {
         auto hole = gradient.atRC(5, 5);
         hole.has_value() = false;
 
-        CsmFiller filler{ std::make_unique<CsmPreMade>(gradient), 4, 2.0 };
-        Raster<csm_t> result = filler.getRaster();
+        Raster<csm_t> result = CsmFiller{4, 2.0}(gradient);
 
         auto filled = result.atRC(5, 5);
         EXPECT_TRUE(filled.has_value());
@@ -334,11 +324,9 @@ TEST(CsmTest, CsmFillerTest) {
             }
         }
 
-        CsmFiller strictFiller{ std::make_unique<CsmPreMade>(sparseData), 6, 1.0 };
-        Raster<csm_t> strictResult = strictFiller.getRaster();
+        Raster<csm_t> strictResult = CsmFiller{6, 1.0}(sparseData);
 
-        CsmFiller lenientFiller{ std::make_unique<CsmPreMade>(sparseData), 2, 1.0 };
-        Raster<csm_t> lenientResult = lenientFiller.getRaster();
+        Raster<csm_t> lenientResult = CsmFiller{2, 1.0}(sparseData);
 
         // Count filled cells
         int strictFilled = 0, lenientFilled = 0;
@@ -366,11 +354,9 @@ TEST(CsmTest, CsmFillerTest) {
             }
         }
 
-        CsmFiller shortFiller{ std::make_unique<CsmPreMade>(sparseData), 4, 2.0 };
-        Raster<csm_t> shortResult = shortFiller.getRaster();
+        Raster<csm_t> shortResult = CsmFiller{4, 2.0}(sparseData);
 
-        CsmFiller longFiller{ std::make_unique<CsmPreMade>(sparseData), 4, 15.0 };
-        Raster<csm_t> longResult = longFiller.getRaster();
+        Raster<csm_t> longResult = CsmFiller{4, 15.0}(sparseData);
 
         int shortFilled = 0, longFilled = 0;
         for (cell_t cell : CellIterator(sparseData)) {
@@ -394,8 +380,7 @@ TEST(CsmTest, CsmFillerTest) {
         auto nextToCorner = edgeHole.atRC(0, 1);
         nextToCorner.has_value() = false;
 
-        CsmFiller strictFiller{ std::make_unique<CsmPreMade>(edgeHole), 8, 1.0 };
-        Raster<csm_t> result = strictFiller.getRaster();
+        Raster<csm_t> result = CsmFiller{8, 1.0}(edgeHole);
 
         EXPECT_FALSE(result.atRC(0, 0).has_value());
     }
@@ -414,8 +399,7 @@ TEST(CsmTest, CsmFillerTest) {
             }
         }
 
-        CsmFiller filler{ std::make_unique<CsmPreMade>(distantHole), 1, 5.0 };
-        Raster<csm_t> result = filler.getRaster();
+        Raster<csm_t> result = CsmFiller{1, 5.0}(distantHole);
 
         EXPECT_FALSE(result.atRC(0, 0).has_value());
     }
@@ -469,12 +453,12 @@ TEST(CsmTest, CsmMosaicerTest) {
         }
     }
 
-    CsmMosaicerFactory factory;
+    CsmMosaicer factory;
     factory.addRaster(leftRaster);
     factory.addRaster(rightRaster);
 
-    auto csm = factory.create(requestAlign,CsmMaker::mergeByMax);
-    Raster<csm_t> result = csm->getRaster();
+    auto csm = factory.mosaic(requestAlign,[](csm_t a, csm_t b) { return std::max(a, b); });
+    Raster<csm_t> result = csm;
 
     ASSERT_TRUE((Alignment)result == requestAlign);
     //col 0: all rows should be 1
@@ -513,8 +497,8 @@ TEST(CsmTest, CsmMosaicerTest) {
         }
     }
 
-    csm = factory.create(requestAlign, CsmMaker::mergeByMean);
-    result = csm->getRaster();
+    csm = factory.mosaic(requestAlign, [](csm_t a, csm_t b) { return (a + b) / 2; });
+    result = csm;
     
     ASSERT_TRUE((Alignment)result == requestAlign);
     for (cell_t cell : CellIterator(result)) {
@@ -551,15 +535,14 @@ TEST(CsmTest, CsmMosaicerTest) {
 
     Raster<csm_t> rightReprojected = transformRaster(rightRaster, CoordRef("26910"), ExtractMethod::bilinear);
     //predicting the exact values after going through this is a bit tricky; I'm going to check that the left column is 1, the right column is 2, and the other columns are either noData, 1, or 2.
-    factory = CsmMosaicerFactory();
+    factory = CsmMosaicer();
     factory.addRaster(leftRaster);
     factory.addRaster(rightReprojected);
-    csm = factory.create(requestAlign, CsmMaker::mergeByMax);
-    result = csm->getRaster();
+    csm = factory.mosaic(requestAlign, [](csm_t a, csm_t b) { return std::max(a, b); });
+    result = csm;
 
     ASSERT_TRUE((Alignment)result == requestAlign);
     for (cell_t cell : CellIterator(result)) {
-        rowcol_t row = result.rowFromCell(cell);
         rowcol_t col = result.colFromCell(cell);
         auto v = result.atCell(cell);
         if (col == 0 || col == 1) {
@@ -580,11 +563,11 @@ TEST(CsmTest, CsmMosaicerTest) {
 
     //the alternate create method should completely ignore CRS
     rightRaster.defineCRS(CoordRef("26910"));
-    factory = CsmMosaicerFactory();
+    factory = CsmMosaicer();
     factory.addRaster(leftRaster);
     factory.addRaster(rightRaster);
-    csm = factory.createAssumeAllRastersAlign(requestAlign, CsmMaker::mergeByMax);
-    result = csm->getRaster();
+    csm = factory.mosaicAligned(requestAlign, [](csm_t a, csm_t b) { return std::max(a, b); });
+    result = csm;
 
     ASSERT_TRUE((Alignment)result == requestAlign);
     for (cell_t cell : CellIterator(result)) {
@@ -619,305 +602,6 @@ TEST(CsmTest, CsmMosaicerTest) {
     }
 }
 
-TEST(CsmTest, CsmMakerBuilderTest) {
-    //the individual CsmMakers have their own tests. So the strategy here is to make sure that the output from the builder matches what you'd get if you make the same pipeline without the builder
-    
-    using namespace lapis;
-    Alignment align{ 0,0,5,5,1,1 };
-
-    std::vector<LasPoint> points;
-    for (cell_t cell : CellIterator(align)) {
-        rowcol_t row = align.rowFromCell(cell);
-        rowcol_t col = align.colFromCell(cell);
-        coord_t z = row + col; //values from 0 to 8
-        if (z == 4) {
-            continue; //leave random holes
-        }
-        points.push_back(LasPoint(align.xFromCol(col), align.yFromRow(row), z, 0, 0));
-    }
-
-
-    //basic flow
-    {
-        std::unique_ptr<CsmMaker> maker = std::make_unique<CsmMaxHeight>(align);
-        maker->addPoints(points);
-        Raster<csm_t> expected = maker->getRaster();
-
-        CsmMakerBuilder builder = CsmMakerBuilder::maxHeight();
-        std::unique_ptr<CsmMaker> builtMaker = builder.build(align);
-        builtMaker->addPoints(points);
-        Raster<csm_t> result = builtMaker->getRaster();
-
-        ASSERT_TRUE((Alignment)result == align);
-        for (cell_t cell : CellIterator(align)) {
-            auto expectedV = expected.atCell(cell);
-            auto resultV = result.atCell(cell);
-            if (!expectedV.has_value()) {
-                EXPECT_FALSE(resultV.has_value());
-            }
-            else {
-                EXPECT_TRUE(resultV.has_value());
-                EXPECT_DOUBLE_EQ(expectedV.value(), resultV.value());
-            }
-        }
-    }
-
-    //testing the templated fromAlgo
-    {
-        std::unique_ptr<CsmMaker> maker = std::make_unique<CsmMaxHeight>(align);
-        maker->addPoints(points);
-        Raster<csm_t> expected = maker->getRaster();
-
-        CsmMakerBuilder builder = CsmMakerBuilder::fromAlgo<CsmMaxHeight>();
-        std::unique_ptr<CsmMaker> builtMaker = builder.build(align);
-        builtMaker->addPoints(points);
-        Raster<csm_t> result = builtMaker->getRaster();
-
-        ASSERT_TRUE((Alignment)result == align);
-        for (cell_t cell : CellIterator(align)) {
-            auto expectedV = expected.atCell(cell);
-            auto resultV = result.atCell(cell);
-            if (!expectedV.has_value()) {
-                EXPECT_FALSE(resultV.has_value());
-            }
-            else {
-                EXPECT_TRUE(resultV.has_value());
-                EXPECT_DOUBLE_EQ(expectedV.value(), resultV.value());
-            }
-        }
-    }
-
-    //adding a decorator
-    {
-        std::unique_ptr<CsmMaker> maker = std::make_unique<CsmMaxHeight>(align);
-        maker = std::make_unique<CsmSmoother>(std::move(maker), 3);
-        maker->addPoints(points);
-        Raster<csm_t> expected = maker->getRaster();
-
-        CsmMakerBuilder builder = CsmMakerBuilder::fromAlgo<CsmMaxHeight>().apply<CsmSmoother>(3);
-        std::unique_ptr<CsmMaker> builtMaker = builder.build(align);
-        builtMaker->addPoints(points);
-        Raster<csm_t> result = builtMaker->getRaster();
-
-        ASSERT_TRUE((Alignment)result == align);
-        for (cell_t cell : CellIterator(align)) {
-            auto expectedV = expected.atCell(cell);
-            auto resultV = result.atCell(cell);
-            if (!expectedV.has_value()) {
-                EXPECT_FALSE(resultV.has_value());
-            }
-            else {
-                EXPECT_TRUE(resultV.has_value());
-                EXPECT_DOUBLE_EQ(expectedV.value(), resultV.value());
-            }
-        }
-    }
-
-    //two decorators
-    {
-        std::unique_ptr<CsmMaker> maker = std::make_unique<CsmMaxHeight>(align);
-        maker = std::make_unique<CsmSmoother>(std::move(maker), 3);
-        maker = std::make_unique<CsmFiller>(std::move(maker), 4, 2.0);
-        maker->addPoints(points);
-        Raster<csm_t> expected = maker->getRaster();
-
-        CsmMakerBuilder builder = CsmMakerBuilder::fromAlgo<CsmMaxHeight>().apply<CsmSmoother>(3).apply<CsmFiller>(4, 2.0);
-        std::unique_ptr<CsmMaker> builtMaker = builder.build(align);
-        builtMaker->addPoints(points);
-        Raster<csm_t> result = builtMaker->getRaster();
-
-        ASSERT_TRUE((Alignment)result == align);
-        for (cell_t cell : CellIterator(align)) {
-            auto expectedV = expected.atCell(cell);
-            auto resultV = result.atCell(cell);
-            if (!expectedV.has_value()) {
-                EXPECT_FALSE(resultV.has_value());
-            }
-            else {
-                EXPECT_TRUE(resultV.has_value());
-                EXPECT_DOUBLE_EQ(expectedV.value(), resultV.value());
-            }
-        }
-    }
-
-    //two decorators in the other order, to make sure the builder respects order
-    {
-        std::unique_ptr<CsmMaker> maker = std::make_unique<CsmMaxHeight>(align);
-        maker = std::make_unique<CsmFiller>(std::move(maker), 4, 2.0);
-        maker = std::make_unique<CsmSmoother>(std::move(maker), 3);
-        maker->addPoints(points);
-        Raster<csm_t> expected = maker->getRaster();
-
-        CsmMakerBuilder builder = CsmMakerBuilder::fromAlgo<CsmMaxHeight>().apply<CsmFiller>(4, 2.0).apply<CsmSmoother>(3);
-        std::unique_ptr<CsmMaker> builtMaker = builder.build(align);
-        builtMaker->addPoints(points);
-        Raster<csm_t> result = builtMaker->getRaster();
-
-        ASSERT_TRUE((Alignment)result == align);
-        for (cell_t cell : CellIterator(align)) {
-            auto expectedV = expected.atCell(cell);
-            auto resultV = result.atCell(cell);
-            if (!expectedV.has_value()) {
-                EXPECT_FALSE(resultV.has_value());
-            }
-            else {
-                EXPECT_TRUE(resultV.has_value());
-                EXPECT_DOUBLE_EQ(expectedV.value(), resultV.value());
-            }
-        }
-    }
-
-
-    //mosaicer setup
-    Alignment mosaicAlign{ 0,0,5,5,1,1, CoordRef("26911") };
-    Alignment left{ Extent{0,3,0,5,CoordRef("26911") }, 5,3 };
-    Alignment right{ Extent{2,5,0,5,CoordRef("26911") }, 5,3 };
-
-    Raster<csm_t> leftRaster{ left };
-    for (cell_t cell : CellIterator(leftRaster)) {
-        auto v = leftRaster.atCell(cell);
-        v.has_value() = true;
-        v.value() = 1;
-
-        rowcol_t row = leftRaster.rowFromCell(cell);
-        rowcol_t col = leftRaster.colFromCell(cell);
-
-        if (col == 2 && row == 2) {
-            v.has_value() = false;
-        }
-        if (col == 2 && row == 4) {
-            v.has_value() = false;
-        }
-    }
-    Raster<csm_t> rightRaster{ right };
-    for (cell_t cell : CellIterator(rightRaster)) {
-        auto v = rightRaster.atCell(cell);
-        v.has_value() = true;
-        v.value() = 2;
-        rowcol_t row = rightRaster.rowFromCell(cell);
-        rowcol_t col = rightRaster.colFromCell(cell);
-
-        if (col == 0 && row == 2) {
-            v.has_value() = false;
-        }
-        if (col == 0 && row == 3) {
-            v.has_value() = false;
-        }
-    }
-
-
-    //mosaicer simple test
-    {
-        CsmMosaicerFactory factory;
-        factory.addRaster(leftRaster);
-        factory.addRaster(rightRaster);
-        auto csm = factory.create(mosaicAlign, CsmMaker::mergeByMax);
-        Raster<csm_t> expected = csm->getRaster();
-
-        auto mosaicer = CsmMakerBuilder::fromMosaic(CsmMaker::mergeByMax);
-        mosaicer.addRaster(leftRaster).addRaster(rightRaster);
-        std::unique_ptr<CsmMaker> builtMaker = mosaicer.build(mosaicAlign);
-        Raster<csm_t> result = builtMaker->getRaster();
-
-        ASSERT_TRUE((Alignment)result == mosaicAlign);
-        for (cell_t cell : CellIterator(mosaicAlign)) {
-            auto expectedV = expected.atCell(cell);
-            auto resultV = result.atCell(cell);
-            if (!expectedV.has_value()) {
-                EXPECT_FALSE(resultV.has_value());
-            }
-            else {
-                EXPECT_TRUE(resultV.has_value());
-                EXPECT_DOUBLE_EQ(expectedV.value(), resultV.value());
-            }
-        }
-    }
-
-    //mosaicer with decorator
-    {
-        CsmMosaicerFactory factory;
-        factory.addRaster(leftRaster);
-        factory.addRaster(rightRaster);
-        auto csm = factory.create(mosaicAlign, CsmMaker::mergeByMax);
-        csm = std::make_unique<CsmSmoother>(std::move(csm), 3);
-        Raster<csm_t> expected = csm->getRaster();
-
-        auto mosaicer = CsmMakerBuilder::fromMosaic(CsmMaker::mergeByMax).apply<CsmSmoother>(3);
-        mosaicer.addRaster(leftRaster).addRaster(rightRaster);
-        std::unique_ptr<CsmMaker> builtMaker = mosaicer.build(mosaicAlign);
-        Raster<csm_t> result = builtMaker->getRaster();
-
-        ASSERT_TRUE((Alignment)result == mosaicAlign);
-        for (cell_t cell : CellIterator(mosaicAlign)) {
-            auto expectedV = expected.atCell(cell);
-            auto resultV = result.atCell(cell);
-            if (!expectedV.has_value()) {
-                EXPECT_FALSE(resultV.has_value());
-            }
-            else {
-                EXPECT_TRUE(resultV.has_value());
-                EXPECT_DOUBLE_EQ(expectedV.value(), resultV.value());
-            }
-        }
-    }
-
-    //mosaicer with two decorators
-    {
-        CsmMosaicerFactory factory;
-        factory.addRaster(leftRaster);
-        factory.addRaster(rightRaster);
-        auto csm = factory.create(mosaicAlign, CsmMaker::mergeByMax);
-        csm = std::make_unique<CsmSmoother>(std::move(csm), 3);
-        csm = std::make_unique<CsmFiller>(std::move(csm), 4, 2.0);
-        Raster<csm_t> expected = csm->getRaster();
-        auto mosaicer = CsmMakerBuilder::fromMosaic(CsmMaker::mergeByMax).apply<CsmSmoother>(3).apply<CsmFiller>(4, 2.0);
-        mosaicer.addRaster(leftRaster).addRaster(rightRaster);
-        std::unique_ptr<CsmMaker> builtMaker = mosaicer.build(mosaicAlign);
-        Raster<csm_t> result = builtMaker->getRaster();
-        ASSERT_TRUE((Alignment)result == mosaicAlign);
-        for (cell_t cell : CellIterator(mosaicAlign)) {
-            auto expectedV = expected.atCell(cell);
-            auto resultV = result.atCell(cell);
-            if (!expectedV.has_value()) {
-                EXPECT_FALSE(resultV.has_value());
-            }
-            else {
-                EXPECT_TRUE(resultV.has_value());
-                EXPECT_DOUBLE_EQ(expectedV.value(), resultV.value());
-            }
-        }
-    }
-
-    //mosaicer with two decorators, other order
-    {
-        CsmMosaicerFactory factory;
-        factory.addRaster(leftRaster);
-        factory.addRaster(rightRaster);
-        auto csm = factory.create(mosaicAlign, CsmMaker::mergeByMax);
-        csm = std::make_unique<CsmFiller>(std::move(csm), 4, 2.0);
-        csm = std::make_unique<CsmSmoother>(std::move(csm), 3);
-        Raster<csm_t> expected = csm->getRaster();
-        auto mosaicer = CsmMakerBuilder::fromMosaic(CsmMaker::mergeByMax).apply<CsmFiller>(4, 2.0).apply<CsmSmoother>(3);
-        mosaicer.addRaster(leftRaster).addRaster(rightRaster);
-        std::unique_ptr<CsmMaker> builtMaker = mosaicer.build(mosaicAlign);
-        Raster<csm_t> result = builtMaker->getRaster();
-        ASSERT_TRUE((Alignment)result == mosaicAlign);
-        for (cell_t cell : CellIterator(mosaicAlign)) {
-            auto expectedV = expected.atCell(cell);
-            auto resultV = result.atCell(cell);
-            if (!expectedV.has_value()) {
-                EXPECT_FALSE(resultV.has_value());
-            }
-            else {
-                EXPECT_TRUE(resultV.has_value());
-                EXPECT_DOUBLE_EQ(expectedV.value(), resultV.value());
-            }
-        }
-    }
-
-
-}
-
 TEST(CsmTest, CsmSmootherSymmetryTest)
 {
     using namespace lapis;
@@ -934,11 +618,7 @@ TEST(CsmTest, CsmSmootherSymmetryTest)
 
     input.atRC(2, 2).value() = 90;
 
-    CsmSmoother smoother{
-        std::make_unique<CsmPreMade>(input), 3
-    };
-
-    Raster<csm_t> result = smoother.getRaster();
+    Raster<csm_t> result = CsmSmoother{3}(input);
 
     for (rowcol_t row = 0; row < 5; ++row) {
         for (rowcol_t col = 0; col < 5; ++col) {

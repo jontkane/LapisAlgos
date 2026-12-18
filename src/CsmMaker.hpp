@@ -9,24 +9,17 @@ namespace lapis {
     class CsmMaker {
     public:
         virtual ~CsmMaker() = default;
-        virtual Raster<csm_t> getRaster() const = 0;
+
+
         virtual void addPoints(const std::span<const LasPoint>& points) = 0;
 
         //no bounds checking
         virtual void addPointsUnsafe(const std::span<const LasPoint>& points) = 0;
 
-        using CsmMergeFunc = std::function<csm_t(csm_t, csm_t)>;
-        virtual CsmMergeFunc getMergeFunction() const = 0;
-
-        static csm_t mergeByMax(csm_t a, csm_t b) {
-            return std::max(a, b);
-        }
-        static csm_t mergeByMin(csm_t a, csm_t b) {
-            return std::min(a, b);
-        }
-        static csm_t mergeByMean(csm_t a, csm_t b) {
-            return (a + b) / 2.;
-        }
+        //returns the CSM constructed from the points added so far
+        //The CsmMaker may be in an invalid state after this call, and should not be used again
+        //The alginment of the raster will generally be configured by the constructor of the specific implementation
+        virtual Raster<csm_t> finish() = 0;
     };
 }
 

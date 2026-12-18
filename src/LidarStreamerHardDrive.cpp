@@ -1,7 +1,6 @@
 #include"LidarStreamerHardDrive.hpp"
 
 namespace lapis {
-    LidarStreamerHardDrive::LidarStreamerHardDrive(const std::string& filename) : _reader(filename) {}
     LidarStreamerHardDrive::LidarStreamerHardDrive(const std::filesystem::path& filepath) : _reader(filepath.string()) {}
     LidarStreamerHardDrive::LidarStreamerHardDrive(LasReader&& reader)
         : _reader(std::move(reader))

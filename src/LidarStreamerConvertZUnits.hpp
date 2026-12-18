@@ -1,14 +1,14 @@
 #pragma once
-#ifndef LIDARSTREAMERMINMAXFILTER_HPP
-#define LIDARSTREAMERMINMAXFILTER_HPP
+#ifndef LIDAR_STREAMER_CONVERT_UNITS_HPP
+#define LIDAR_STREAMER_CONVERT_UNITS_HPP
 
-#include"algos_pch.hpp"
 #include"LidarStreamer.hpp"
 
 namespace lapis {
-    class LidarStreamerMinMaxFilter : public LidarStreamer {
+    class LidarStreamerConvertZUnits : public LidarStreamer {
     public:
-        LidarStreamerMinMaxFilter(std::unique_ptr<LidarStreamer> streamer, coord_t minZ, coord_t maxZ);
+        LidarStreamerConvertZUnits(std::unique_ptr<LidarStreamer>&& source, const LinearUnit& outUnit);
+
         const std::span<const LasPoint> getPoints(size_t n) override;
         bool hasMorePoints() const override;
         size_t nPoints() const override;
@@ -19,8 +19,10 @@ namespace lapis {
     protected:
         bool _canModifyInPlace() const override;
     private:
-        std::unique_ptr<LidarStreamer> _streamer;
-        coord_t _minZ, _maxZ;
+        std::unique_ptr<LidarStreamer> _source;
+        LinearUnitConverter _converter;
+        CoordRef _crs;
+        Extent _e;
         std::vector<LasPoint> _buffer;
     };
 }

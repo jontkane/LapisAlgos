@@ -12,9 +12,9 @@ TEST(TaoTest, TaoIdHighPointTest) {
         v.value() = 1;
     }
 
-    csm.atRC(0, 0) = 10;
-    csm.atRC(2, 0) = 10;
-    csm.atRC(4, 1) = 10;
+    csm.atRC(0, 0) = std::optional<lapis::csm_t>{10};
+    csm.atRC(2, 0) = std::optional<lapis::csm_t>{10};
+    csm.atRC(4, 1) = std::optional<lapis::csm_t>{10};
 
     TaoIdGenerator idGen{ 0, 1 };
 
@@ -56,14 +56,14 @@ static void buildFakeTree(lapis::Raster<lapis::csm_t>& r, lapis::coord_t xCenter
             continue;
         }
         lapis::csm_t v = std::max(0., height - dist);
-        r.atCell(cell) = v;
+        r.atCell(cell) = std::optional<lapis::csm_t>{v};
     }
 };
 static void buildRandomRaster(lapis::Raster<lapis::csm_t>& r, int seed) {
     std::mt19937 rng(seed);
     std::uniform_real_distribution<lapis::coord_t> dist(0, 10);
     for (lapis::cell_t cell : lapis::CellIterator(r)) {
-        r.atCell(cell) = dist(rng);
+        r.atCell(cell) = std::optional<lapis::csm_t>{dist(rng)};
     }
     };
 

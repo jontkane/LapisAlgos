@@ -34,19 +34,11 @@ namespace lapis {
 				{-diagonal,-diagonal,2 * epsilon} };
 		}
 	}
-	Raster<csm_t> CsmMaxHeight::getRaster() const
-	{
-		Raster<csm_t> out = _r;
-
-		for (cell_t cell : CellIterator(out)) {
-			auto v = out.atCellUnsafe(cell);
-			v.has_value() = v.value() > std::numeric_limits<csm_t>::lowest();
-		}
-
-		return out;
-	}
     void CsmMaxHeight::addPoints(const std::span<const LasPoint>& points)
     {
+        if (_r.ncell() == 0) {
+            return;
+        }
 
 		if (_footprintRadius == 0) {
 			for (const LasPoint& p : points) {
@@ -97,8 +89,13 @@ namespace lapis {
 			}
         }
 	}
-    CsmMaker::CsmMergeFunc CsmMaxHeight::getMergeFunction() const
-    {
-        return CsmMaker::mergeByMax;
-    }
+	Raster<csm_t> CsmMaxHeight::finish()
+	{
+		for (cell_t cell : CellIterator(_r)) {
+			auto v = _r.atCellUnsafe(cell);
+			v.has_value() = v.value() > std::numeric_limits<csm_t>::lowest();
+		}
+
+		return std::move(_r);
+	}
 }

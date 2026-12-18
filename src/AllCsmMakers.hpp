@@ -3,11 +3,12 @@
 #define CSMALGOS_HPP
 
 #include"CsmMaker.hpp"
-#include"CsmPreMade.hpp"
 #include"CsmMaxHeight.hpp"
 #include"CsmSmoother.hpp"
 #include"CsmFiller.hpp"
 #include"CsmMosaicer.hpp"
-#include"CsmMakerBuilder.hpp"
+
+#include"CsmAlgorithm.hpp"
+#include"CsmPipeline.hpp"
 
 #endif

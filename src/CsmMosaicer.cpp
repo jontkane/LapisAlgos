@@ -1,35 +1,33 @@
 #include"CsmMosaicer.hpp"
+#include"Diagnostics.hpp"
 
 namespace lapis {
-    void CsmMosaicerFactory::addRaster(const std::string& filename)
-    {
-        addRaster(std::filesystem::path(filename));
-    }
-    void CsmMosaicerFactory::addRaster(const std::filesystem::path& filename)
+    void CsmMosaicer::addRaster(const std::filesystem::path& filename)
     {
         Alignment a{ filename.string() };
         _rasters.emplace_back(RasterMetadata{ filename, a });
     }
-    void CsmMosaicerFactory::addRaster(const std::string& filename, const Alignment& a)
-    {
-        _rasters.emplace_back(RasterMetadata{ std::filesystem::path(filename), a });
-    }
-    void CsmMosaicerFactory::addRaster(const std::filesystem::path& filename, const Alignment& a)
+    void CsmMosaicer::addRaster(const std::filesystem::path& filename, const Alignment& a)
     {
         _rasters.emplace_back(RasterMetadata{ filename, a });
     }
-    void CsmMosaicerFactory::addRaster(const Raster<csm_t>& r)
+    void CsmMosaicer::addRaster(const Raster<csm_t>& r)
     {
         _rasters.emplace_back(r);
     }
 
-    void CsmMosaicerFactory::addRaster(Raster<csm_t>&& r)
+    void CsmMosaicer::addRaster(Raster<csm_t>&& r)
     {
         _rasters.emplace_back(std::move(r));
     }
 
-    std::unique_ptr<CsmMaker> CsmMosaicerFactory::create(const Alignment& a, const CsmMaker::CsmMergeFunc& mergeFunc) const
+    Raster<csm_t> CsmMosaicer::mosaic(const Alignment& a, const CsmMergeFunc& mergeFunc) const
     {
+
+        if (!mergeFunc) {
+            throw std::invalid_argument("mergeFunc must be a valid function");
+        }
+
         Raster<csm_t> outRaster{ a };
 
         for (const auto& rasterVariant : _rasters) {
@@ -52,7 +50,18 @@ namespace lapis {
 
             if (std::holds_alternative<RasterMetadata>(rasterVariant)) {
                 const auto& metadata = std::get<RasterMetadata>(rasterVariant);
-                otherRaster = Raster<csm_t>{ metadata.filename.string(), projE, SnapType::out };
+                try {
+                    //buffering to make sure the call to resampleRaster() has fewer edge effects
+                    //std::min is appropriate; SnapType::out will expand. In theory, any nonzero number is sufficient to buffer by at least one cell
+                    //this ensures buffering by exactly one cell
+                    projE = bufferExtent(projE, std::min(metadata.alignment.xres(), metadata.alignment.yres()));
+                    otherRaster = Raster<csm_t>{ metadata.filename.string(), projE, SnapType::out };
+                }
+                catch (const InvalidRasterFileException& e) {
+                    std::string msg = "Failed to open file " + metadata.filename.string() + ": " + e.what();
+                    emitLapisAlgosDiagnostic(DiagnosticLevel::Error, msg);
+                    continue;
+                }
             }
             else {
                 const auto& r = std::get<Raster<csm_t>>(rasterVariant);
@@ -68,15 +77,14 @@ namespace lapis {
                 outRaster.overlay(otherRaster, mergeFunc);
             }
         }
-        return std::make_unique<CsmPreMade>(std::move(outRaster), mergeFunc);
+        return outRaster;
     }
 
-    std::unique_ptr<CsmMaker> CsmMosaicerFactory::createAssumeAllRastersAlign(const Alignment& a, const CsmMaker::CsmMergeFunc& mergeFunc) const
+    Raster<csm_t> CsmMosaicer::mosaicAligned(const Alignment& a, const CsmMergeFunc& mergeFunc) const
     {
-        //the philosophy here is to mostly match the other create() function
-        //the major difference is that, because the caller guarantees the rasters align, I will set the CoordRef of the rasters to match the alignment
-        //this will skip the potentially expensive PROJ call to check for same crs
-        //I will not ever resample; if the rasters don't align, that's an error and I will throw
+        if (!mergeFunc) {
+            throw std::invalid_argument("mergeFunc must be a valid function");
+        }
 
         Raster<csm_t> outRaster{ a };
         Alignment noCrsAlign{ a };
@@ -99,13 +107,20 @@ namespace lapis {
                 continue;
             }
             if (!a.consistentAlignment(otherAlign)) {
-                throw AlignmentMismatchException("Alignment mismatch in createAllRastersAlign");
+                throw AlignmentMismatchException("Alignment mismatch in mosaicAssumeAligned");
             }
 
 
             if (std::holds_alternative<RasterMetadata>(rasterVariant)) {
                 const auto& metadata = std::get<RasterMetadata>(rasterVariant);
-                otherRaster = Raster<csm_t>{ metadata.filename.string(), a.crs(), a, SnapType::out };
+                try {
+                    otherRaster = Raster<csm_t>{ metadata.filename.string(), a.crs(), a, SnapType::out };
+                }
+                catch (const InvalidRasterFileException& e) {
+                    std::string msg = "Failed to open file " + metadata.filename.string() + ": " + e.what();
+                    emitLapisAlgosDiagnostic(DiagnosticLevel::Error, msg);
+                    continue;
+                }
             } else {
                 const auto& r = std::get<Raster<csm_t>>(rasterVariant);
                 otherRaster = cropRaster(r, noCrsAlign, SnapType::out);
@@ -116,7 +131,7 @@ namespace lapis {
             outRaster.overlay(otherRaster, mergeFunc);
         }
 
-        return std::make_unique<CsmPreMade>(std::move(outRaster), mergeFunc);
+        return outRaster;
     }
 
 }

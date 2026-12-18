@@ -7,8 +7,12 @@ namespace lapis {
     {}
     void LidarStreamerComposite::addStream(std::unique_ptr<LidarStreamer> stream)
     {
-        if (_crs.isEmpty()) {
+        if (_streams.empty() && _crs.isEmpty()) {
+            LinearUnit zUnits = _crs.getZUnits();
             _crs = stream->getCoordRef();
+            if (!zUnits.isUnknown()) {
+                _crs.setZUnits(zUnits);
+            }
         }
         if (stream->getCoordRef().isConsistent(_crs)) {
             _streams.push_back(std::move(stream));

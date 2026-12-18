@@ -6,5 +6,7 @@
 
 #include<span>
 #include<numbers>
+#include<bitset>
+#include<syncstream>
 
 #endif
